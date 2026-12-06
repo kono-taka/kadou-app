@@ -301,3 +301,9 @@ body[data-tab="plan"] .pagetitle { display: none; }
 #taskSheet .grid { margin-top: 4px; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --donebar: #4A4950; --late: #E27A4E; } }
 #gArea { margin-left: auto; width: auto; font-size: 12px; padding: 4px 8px; min-height: 32px; }
+
+.grid > *, label { min-width: 0; }
+input[type=date], input[type=time] { -webkit-appearance: none; appearance: none; display: block; min-height: 44px; max-width: 100%; }
+input::-webkit-date-and-time-value { text-align: left; }
+#notConnected { margin: 8px 0; }
+#notConnected .textlink { color: var(--accent); font-size: 13px; }

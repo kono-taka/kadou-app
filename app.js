@@ -65,8 +65,9 @@ const areaOptions = sel => D().areas.map(a => `<option value="${a.id}"${a.id ===
 function setOptions(sel, html) { const v = sel.value; sel.innerHTML = html; if (v && [...sel.options].some(o => o.value === v)) sel.value = v; }
 
 // ---------- 変更 ----------
+const NOT_CONNECTED = "この端末はまだデータに接続されていません。⚙ 設定で接続してください（保存はされていません）";
 async function commit(op, message) {
-  if (!S) { toast("先に ⚙ から GitHub に接続してください"); throw new Error("not connected"); }
+  if (!S) { setTimeout(() => go("settings"), 1200); throw new Error(NOT_CONNECTED); }
   try { await S.commit(op, message); }
   catch (e) { toast(e.message); }
 }
@@ -106,6 +107,7 @@ async function setTaskDone(id, done) {
 function render(force = false) {
   updateSync();
   layout(); updateDock();
+  $("#notConnected").hidden = !!S || ui.tab === "settings";
   { const now = new Date(); $("#dateline").textContent = `${now.getMonth() + 1}月${now.getDate()}日 ${"日月火水木金土"[now.getDay()]}曜`; }
   if (!force && S && S.version === renderedVersion) return;
   // 入力中の編集フォームがあるときは、消さないよう描画を後回しにする
