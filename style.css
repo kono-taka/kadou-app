@@ -18,7 +18,7 @@ body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--
 [hidden] { display: none !important; }
 a { color: var(--accent); }
 code { font-size: 12px; background: var(--soft); padding: 1px 5px; border-radius: 5px; word-break: break-all; }
-main { max-width: 640px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 18px) 24px calc(var(--barh) + 28px); }
+main { max-width: 640px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 18px) 24px calc(var(--barh) + 40px); }
 
 /* ヘッダー・ナビ */
 header { margin-bottom: 14px; }

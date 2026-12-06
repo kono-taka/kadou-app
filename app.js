@@ -144,7 +144,10 @@ function layout() {
   $("#dockLeft").hidden = ui.tab !== "plan";
 }
 matchMedia("(min-width: 760px)").addEventListener("change", () => render(true));
+// 下のバーの実際の高さぶん、本文の下に余白をとる（ボタンが隠れないように）
+new ResizeObserver(() => document.documentElement.style.setProperty("--barh", $("#voicebar").offsetHeight + "px")).observe($("#voicebar"));
 function updateDock() {
+  $(".dock").hidden = !S;   // 未接続のあいだは話す・追加ボタンを出さない
   const t = D().timer, b = $("#dockStop");
   b.hidden = !t;
   if (t) $("#dockStopT").textContent = `${(pname(t.project) || "").slice(0, 6)} ${elapsed(t).text}`;
