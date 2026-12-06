@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>暮らしと仕事</title>
 <meta name="robots" content="noindex">
-<meta name="theme-color" content="#2563eb">
+<meta name="theme-color" content="#F7F6F2">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -13,61 +13,51 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Old+Mincho:wght@500;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <div id="shell">
-  <nav id="tabs">
-    <div class="brand">暮らしと仕事</div>
-    <button data-tab="today" class="on"><span class="ti">◎</span><span>今日</span></button>
-    <button data-tab="inbox"><span class="ti">✉︎</span><span>受け箱<b class="badge" id="inboxBadge" hidden></b></span></button>
-    <button data-tab="tasks"><span class="ti">☑︎</span><span>タスク</span></button>
-    <button data-tab="time"><span class="ti">◷</span><span>時間</span></button>
-    <button data-tab="settings" class="pc-only"><span class="ti">⚙</span><span>設定</span></button>
-  </nav>
-
   <main>
     <header>
-      <h1 id="title">今日</h1>
-      <div class="hbtns">
+      <p class="dateline" id="dateline"></p>
+      <nav id="tabs">
+        <button data-tab="today" class="on">今日</button>
+        <button data-tab="tasks">タスク</button>
+        <button data-tab="time">時間</button>
+        <button data-tab="inbox">受け箱<b class="badge" id="inboxBadge" hidden></b></button>
+        <button data-tab="settings">設定</button>
+        <span class="spacer"></span>
         <span id="sync" class="sync"></span>
         <button class="icon" id="refresh" aria-label="最新を読み込む">⟳</button>
-        <button class="icon mobile-only" data-tab="settings" aria-label="設定">⚙</button>
-      </div>
+      </nav>
+      <h1 id="title" class="pagetitle">今日</h1>
     </header>
 
     <!-- ===== 今日 ===== -->
     <section class="tab" id="tab-today">
-      <div id="timerAlert" class="card alert" hidden></div>
-      <div class="card">
-        <h2>今やってる</h2>
-        <div id="timerNow"></div>
-        <div id="timerButtons" class="pbtns"></div>
-        <div class="row" style="margin-top:8px">
-          <select id="timerOther" aria-label="ほかのプロジェクト"></select>
-        </div>
+      <h2 class="headline" id="headline"></h2>
+      <div class="areabar" id="areabar" role="img"></div>
+      <div class="blegend" id="breakdown"></div>
+      <div id="timerAlert" class="alert" hidden></div>
+      <ol class="timeline" id="timeline"></ol>
+      <div id="contractLine"></div>
+
+      <div class="block">
+        <p class="eyebrow">今週</p>
+        <div class="week" id="weekStrip"></div>
       </div>
 
-      <div class="card">
-        <h2>今日やること</h2>
-        <ul class="tasks" id="todayList"></ul>
-        <div class="row" style="margin-top:10px">
-          <span class="muted">今、何分空いてる？</span>
-          <div class="seg" id="freeSeg"><button data-m="5">5分</button><button data-m="30">30分</button><button data-m="90">90分</button><button data-m="0">全部</button></div>
-        </div>
-        <ul class="tasks" id="freeList"></ul>
+      <div class="block">
+        <p class="eyebrow">やること <span id="openCount"></span></p>
+        <div id="openTasks"></div>
       </div>
 
-      <div class="card">
-        <h2>今日の記録 <span id="todayTotal" class="h2num"></span></h2>
-        <div id="todayNote" class="note" hidden></div>
-        <ul class="entries" id="todayEntries"></ul>
-        <button class="ghost" data-goto="time">＋ あとから申告</button>
-      </div>
-
-      <div class="card" id="todayContracts">
-        <h2>今週の契約の進み具合</h2>
-        <div id="contractMini"></div>
+      <div class="block">
+        <p class="eyebrow">さっき話したこと</p>
+        <ul class="saidlist" id="saidList"></ul>
       </div>
     </section>
 
@@ -219,14 +209,20 @@
   </main>
 </div>
 
-<button id="fab" aria-label="受け箱に入れる">＋</button>
+<div id="voicebar">
+  <div id="live" class="live" hidden></div>
+  <button id="talk" aria-label="押して話す"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span id="talkLabel">押して話す</span></button>
+  <button id="kbd" class="textlink">文字で入力</button>
+</div>
 <dialog id="quick">
   <form id="quickForm" method="dialog" class="stack">
-    <h2>受け箱に入れる</h2>
-    <textarea id="quickText" rows="3" placeholder="思いついたこと・やること"></textarea>
+    <p class="eyebrow">話すかわりに書く</p>
+    <textarea id="quickText" rows="3" placeholder="例: B社の資料 2時間 / いまからA社 / 見積もり返す 金曜まで"></textarea>
+    <p class="muted small">キーボードのマイクで話しても入れられます。</p>
     <div class="row"><button class="primary" value="ok">入れる</button><button value="cancel" formnovalidate>閉じる</button></div>
   </form>
 </dialog>
+<dialog id="fixer"><div id="fixBody"></div></dialog>
 <div id="toast" role="status"></div>
 <script type="module" src="app.js"></script>
 </body>

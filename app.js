@@ -1,5 +1,6 @@
 import * as K from "./kadou.js";
 import { GitHubStore, Sync, emptyData } from "./store.js";
+import * as V from "./voice.js";
 
 // ---------- 小道具 ----------
 const $ = s => document.querySelector(s);
@@ -32,7 +33,17 @@ const ui = {
 // ---------- 参照 ----------
 const pmap = () => K.projectById(D());
 const amap = () => Object.fromEntries(D().areas.map(a => [a.id, a]));
-const colorOf = pid => amap()[pmap()[pid]?.area]?.color || "var(--line)";
+const colorOf = () => "#8C8C94";
+// 濃淡（時間の多い領域ほど濃い）
+const SHADES = ["#16161A", "#8C8C94", "#B9B8B2", "#D9D7D0", "#E6E4DE"];
+const SHORT = { client: "仕事", business: "事業", community: "活動", people: "人と", kids: "育児", home: "家事", health: "健康", learn: "学び", me: "自分", other: "その他" };
+function shadeMap(list) {
+  const sum = {};
+  for (const e of list) { const a = pmap()[e.project]?.area || "other"; sum[a] = (sum[a] || 0) + e.hours; }
+  const order = Object.entries(sum).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+  return { order, color: Object.fromEntries(order.map(([a], i) => [a, SHADES[Math.min(i, SHADES.length - 1)]])) };
+}
+const f1 = x => (Math.round(x * 10) / 10).toFixed(1).replace(/\.0$/, ".0");
 const pname = pid => pmap()[pid]?.name || (pid ? pid : "（なし）");
 const tname = tid => (D().tasks.find(t => t.id === tid) || {}).title || "";
 const ids = list => new Set(list.map(x => x.id));
@@ -73,6 +84,7 @@ async function stopTimer({ endDate = today(), endTime = nowTime(), silent = fals
   if (entry) await commit({ type: "entry.add", entry }, `稼働記録: ${entry.date} ${pname(entry.project)} ${K.fmtNum(entry.hours)}h（タイマー）`);
   await commit({ type: "timer.set", timer: null }, `タイマー停止: ${pname(t.project)}`);
   if (!silent) toast(entry ? `記録しました: ${pname(entry.project)} ${h(entry.hours)}h` : "5分未満なので記録しませんでした");
+  return entry;
 }
 async function addInbox(text, source = "app") {
   const lines = text.split(/\n+/).map(s => s.trim()).filter(Boolean);
@@ -102,7 +114,7 @@ function render(force = false) {
   $("#title").textContent = { today: "今日", inbox: "受け箱", tasks: "タスク", time: "時間", settings: "設定" }[ui.tab];
   const n = D().inbox.length;
   $("#inboxBadge").hidden = !n; $("#inboxBadge").textContent = n;
-  $("#fab").hidden = ui.tab === "settings";
+  document.body.dataset.tab = ui.tab;
   setOptions($("#taskForm [name=project]"), projectOptions("", { blank: true }));
   setOptions($("#entryForm [name=project]"), projectOptions(""));
   setOptions($("#projectForm [name=area]"), areaOptions("client"));
@@ -125,32 +137,6 @@ function elapsed(t) {
   const mins = Math.max(0, Math.round((Date.now() - new Date(t.start).getTime()) / 60000));
   return { mins, text: `${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, "0")}` };
 }
-function renderTimer() {
-  const t = D().timer;
-  if (t) {
-    const e = elapsed(t);
-    $("#timerNow").innerHTML = `<div class="timer" style="--c:${colorOf(t.project)}">
-      <div><div class="tname"><span class="dot" style="--c:${colorOf(t.project)}"></span> ${esc(pname(t.project))}</div>
-      <div class="tsub">${t.task ? esc(tname(t.task)) + "・" : ""}${t.start.slice(11, 16)} から</div></div>
-      <div style="text-align:right"><div class="tel" id="tel">${e.text}</div><button class="primary" id="stopBtn">止める</button></div></div>`;
-    // 止め忘れの確認
-    const al = $("#timerAlert");
-    if (e.mins >= 180 && LS.get("timerOk") !== t.start) {
-      al.hidden = false;
-      al.innerHTML = `<b>タイマーが ${Math.floor(e.mins / 60)}時間以上動いています。</b><div class="small muted">止め忘れなら、終わった時刻を入れて止められます。</div>
-        <div class="row" style="margin-top:8px"><input type="date" id="alDate" value="${t.start.slice(0, 10)}" style="width:auto"><input type="time" id="alTime" step="900" style="width:auto">
-        <button class="primary" id="alStop">この時刻で止める</button><button id="alKeep">まだ続けてる</button></div>`;
-    } else al.hidden = true;
-  } else {
-    $("#timerNow").innerHTML = `<div class="idle">止まっています。始めるものを押してください。</div>`;
-    $("#timerAlert").hidden = true;
-  }
-  const rec = K.recentProjects(D(), 6);
-  $("#timerButtons").innerHTML = rec.length ? rec.map(p => `<button data-start="${esc(p.id)}" class="${t && t.project === p.id ? "run" : ""}" style="--c:${colorOf(p.id)}">${esc(p.name)}</button>`).join("")
-    : `<p class="muted small">タスク画面でプロジェクトを追加すると、ここにボタンが並びます。</p>`;
-  setOptions($("#timerOther"), `<option value="">ほかのプロジェクトで始める…</option>` + projectOptions("").replace(/ selected/g, ""));
-  $("#timerOther").value = "";
-}
 function taskLi(t, { play = true, showProject = true } = {}) {
   const meta = [];
   if (t.project && showProject) meta.push(`<span class="row" style="gap:4px"><span class="dot" style="--c:${colorOf(t.project)}"></span>${esc(pname(t.project))}</span>`);
@@ -165,24 +151,75 @@ function taskLi(t, { play = true, showProject = true } = {}) {
     ${ui.editTask === t.id ? `<li class="editli">${taskEditForm(t)}</li>` : ""}`;
 }
 function renderToday() {
-  renderTimer();
-  const td = today();
-  const list = K.todayTasks(D(), td);
-  $("#todayList").innerHTML = list.length ? list.map(t => taskLi(t)).join("") : `<li class="empty">今日の予定タスクはありません。</li>`;
-  $$("#freeSeg button").forEach(b => b.classList.toggle("on", Number(b.dataset.m) === ui.free));
-  const free = K.nextTasks(D(), ui.free).filter(t => !list.includes(t)).slice(0, 8);
-  $("#freeList").innerHTML = free.length ? free.map(t => taskLi(t)).join("") : `<li class="empty">${ui.free ? `${ui.free}分でできる「次にやる」はありません。` : "「次にやる」はありません。"}</li>`;
+  const td = today(), now = new Date();
+  $("#dateline").textContent = `${now.getMonth() + 1}月${now.getDate()}日 ${"日月火水木金土"[now.getDay()]}曜`;
   const es = D().entries.filter(e => e.date === td).sort((a, b) => (a.start || "99").localeCompare(b.start || "99"));
-  const total = es.reduce((a, e) => a + e.hours, 0);
-  $("#todayTotal").textContent = `${h(total)}時間`;
-  $("#todayEntries").innerHTML = es.map(entryLi).join("") || "";
-  const hr = new Date().getHours();
-  const am = es.some(e => !e.start || e.start < "12:00");
-  const note = hr >= 12 && !am && !D().timer ? "午前の記録がまだです。思い出せる範囲で大丈夫です。" : (hr >= 18 && total === 0 ? "今日の記録がまだです。30秒でざっくり残しておきましょう。" : "");
-  $("#todayNote").hidden = !note; $("#todayNote").textContent = note;
+  const t = D().timer;
+  const runH = t && t.start.slice(0, 10) === td ? elapsed(t).mins / 60 : 0;
+  const all = t ? [...es, { project: t.project, hours: runH }] : es;
+  const total = all.reduce((a, e) => a + e.hours, 0);
+  $("#headline").textContent = `今日は ${f1(total)} 時間`;
+  const sm = shadeMap(all);
+  $("#areabar").innerHTML = sm.order.map(([a, v]) => `<div style="flex:${v};background:${sm.color[a]}"></div>`).join("");
+  $("#areabar").setAttribute("aria-label", "内訳：" + sm.order.map(([a, v]) => `${SHORT[a] || a}${f1(v)}時間`).join("、"));
+  $("#areabar").hidden = !sm.order.length;
+  $("#breakdown").innerHTML = sm.order.map(([a, v]) => `<span>${SHORT[a] || esc(a)} ${f1(v)}</span>`).join("");
+
+  const scale = Math.max(3, ...all.map(e => e.hours));
+  const areaOf = pid => pmap()[pid]?.area || "other";
+  const tm = s => s ? s.replace(/^0/, "") : "—";
+  let html = es.map(e => `<li data-editentry="${esc(e.id)}"><div class="body">
+      <div class="line"><span class="tm">${tm(e.start)}</span><span class="ttl">${esc(pname(e.project))}${e.memo ? `<small>${esc(e.memo)}</small>` : ""}</span><span class="hh">${h(e.hours)}h</span></div>
+      <div class="track"><div style="width:${Math.min(100, e.hours / scale * 100)}%;--c:${sm.color[areaOf(e.project)] || SHADES[1]}"></div></div></div></li>
+      ${ui.editEntry === e.id ? `<li class="editli">${entryEditForm(e)}</li>` : ""}`).join("");
+  if (t) {
+    const el = elapsed(t);
+    html += `<li class="running"><div class="body">
+      <div class="line"><span class="tm">${tm(t.start.slice(11, 16))}</span><span class="ttl">${esc(pname(t.project))} 計測中${t.task ? `<small>${esc(tname(t.task))}</small>` : ""}</span><span class="hh" id="tel">${el.text}</span></div>
+      <div class="track"><div id="telbar" style="width:${Math.min(100, el.mins / 60 / scale * 100)}%"></div></div></div>
+      <button class="stopbtn" id="stopBtn" aria-label="タイマーを止める"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><rect width="10" height="10" rx="1.5"/></svg></button></li>`;
+  }
+  $("#timeline").innerHTML = html || `<li class="empty">まだ記録はありません。下のボタンを押して「いまからA社」「午前はA社で2時間」のように話してください。</li>`;
+
+  // タイマーの止め忘れ
+  const al = $("#timerAlert");
+  if (t && elapsed(t).mins >= 180 && LS.get("timerOk") !== t.start) {
+    al.hidden = false;
+    al.innerHTML = `タイマーが ${Math.floor(elapsed(t).mins / 60)}時間以上動いています。止め忘れなら、終わった時刻で止められます。
+      <div class="row" style="margin-top:8px"><input type="date" id="alDate" value="${t.start.slice(0, 10)}" style="width:auto"><input type="time" id="alTime" step="900" style="width:auto">
+      <button class="primary" id="alStop">この時刻で止める</button><button id="alKeep">続けてる</button></div>`;
+  } else al.hidden = true;
+
+  // 契約の進み具合（今週）
   const R = K.contractReport(D(), "week", td, td);
-  $("#todayContracts").hidden = !R.rows.length;
-  $("#contractMini").innerHTML = R.rows.map(contractRow(R)).join("");
+  $("#contractLine").innerHTML = R.rows.length ? R.rows.map(r => {
+    const ratio = r.planned ? r.actual / r.planned : 0;
+    return `<div class="contract"><div class="cl"><span>${esc(r.name)} 今週</span><span>${h(r.actual)} / ${h(r.planned)}h</span></div>
+      <div class="track"><div class="${ratio > 1.1 ? "over" : ""}" style="width:${Math.min(1, ratio) * 100}%"></div>${R.pace != null && r.planned ? `<span class="pace" style="left:${R.pace * 100}%"></span>` : ""}</div></div>`;
+  }).join("") + (R.pace != null ? `<p class="muted" style="font-size:11px;margin:8px 0 0">縦線は今日時点の目安（平日で按分）</p>` : "") : "";
+
+  // 今週の日ごとの合計（棒）
+  const [ws] = K.periodRange("week", td);
+  const days = [...Array(7)].map((_, i) => K.addDays(ws, i));
+  const tot = days.map(d => D().entries.filter(e => e.date === d).reduce((a, e) => a + e.hours, 0) + (d === td ? runH : 0));
+  const mx = Math.max(8, ...tot);
+  $("#weekStrip").innerHTML = days.map((d, i) => `<div class="wd${d === td ? " today" : ""}${d > td ? " future" : ""}">
+    <span class="wv">${tot[i] ? f1(tot[i]) : ""}</span><span class="wbar"><i style="height:${tot[i] / mx * 100}%"></i></span><span class="wl">${"月火水木金土日"[i]}</span></div>`).join("")
+    + `<div class="wsum">計 ${f1(tot.reduce((a, b) => a + b, 0))}h</div>`;
+
+  // やること（未完了をすべて一覧）
+  const open = D().tasks.filter(x => x.status !== "done");
+  const urgent = K.todayTasks(D(), td, 99);
+  const groups = [
+    ["今日・期限", urgent],
+    ["次にやる", open.filter(x => x.status === "next" && !urgent.includes(x)).sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999"))],
+    ["予定", open.filter(x => x.status === "scheduled" && !urgent.includes(x)).sort((a, b) => (a.date || "").localeCompare(b.date || ""))],
+    ["待ち", open.filter(x => x.status === "waiting")],
+  ].filter(([, l]) => l.length);
+  $("#openCount").textContent = open.length ? `${open.length}件` : "";
+  $("#openTasks").innerHTML = groups.length ? groups.map(([label, l]) => `<p class="gl">${label}</p><ul class="tasks compact">${l.map(x => taskLi(x)).join("")}</ul>`).join("")
+    : `<p class="muted small">やることはありません。「〇〇する、金曜まで」と話すと入ります。</p>`;
+  renderSaid();
 }
 function entryLi(e) {
   const t = e.start ? `${e.start}${e.end ? "–" + e.end : ""}` : "";
@@ -213,7 +250,7 @@ function renderInbox() {
   $("#inboxList").innerHTML = items.length ? items.map(i => `<li><div class="itext">${esc(i.text)}</div>
     <div class="iact"><span class="when">${i.created ? shortDate(i.created.slice(0, 10)) + " " + i.created.slice(11, 16) : ""}${i.source === "shortcut" ? "・音声" : ""}</span>
     <button data-convert="${esc(i.id)}">タスクにする</button><button data-inbox-entry="${esc(i.id)}">時間の記録へ</button><button class="link" data-delinbox="${esc(i.id)}" aria-label="削除">✕</button></div>
-    ${ui.convert === i.id ? `<div class="edit">${taskEditForm({ id: "", title: i.text, status: "next", project: "" }, i.id)}</div>` : ""}</li>`).join("")
+    ${ui.convert === i.id ? `<div class="edit">${taskEditForm({ id: "", status: "next", ...V.suggestFromText(i.text, D(), today()) }, i.id)}</div>` : ""}</li>`).join("")
     : `<li class="empty">空です。思いついたことは右下の ＋ からいつでも。</li>`;
 }
 
@@ -379,7 +416,6 @@ document.addEventListener("click", async e => {
   if (!b) return;
   const d = b.dataset;
   if (d.tab) return go(d.tab);
-  if (d.goto) { go(d.goto); $("#entryForm [name=hours]").focus(); return; }
   if (d.start) return startTimer(d.start);
   if (d.starttask) { const t = D().tasks.find(x => x.id === d.starttask); return startTimer(t.project, t.id); }
   if (b.id === "stopBtn") return stopTimer();
@@ -389,7 +425,6 @@ document.addEventListener("click", async e => {
     if (!t) { toast("止める時刻を入れてください"); return; }
     return stopTimer({ endDate: dt, endTime: t });
   }
-  if (d.m != null && b.closest("#freeSeg")) { ui.free = Number(d.m); LS.set("free", d.m); return render(true); }
   if (d.s && b.closest("#taskSeg")) { ui.taskStatus = d.s; return render(true); }
   if (d.p && b.closest("#periodSeg")) { ui.period = d.p; LS.set("period", d.p); ui.anchor = null; return render(true); }
   if (d.done) { const t = D().tasks.find(x => x.id === d.done); return setTaskDone(d.done, t.status !== "done"); }
@@ -422,7 +457,10 @@ document.addEventListener("click", async e => {
   if (b.id === "prev" || b.id === "next") { ui.anchor = K.shiftPeriod(ui.period, timeRange()[0], b.id === "prev" ? -1 : 1); return render(true); }
   if (b.id === "now") { ui.anchor = null; return render(true); }
   if (b.id === "refresh") { toast("読み込み中…"); return reload(); }
-  if (b.id === "fab") return openQuick();
+  if (b.id === "talk") return toggleListening();
+  if (b.id === "kbd") return openQuick();
+  if (d.fixsaid) return openFixer(d.fixsaid);
+  if (b.closest("#fixBody")) return fixerClick(b);
   if (b.id === "exportBtn") {
     const [s, en] = timeRange(); const pid = $("#exportProject").value;
     const csv = "﻿" + K.exportCSV(D(), s, en, pid);
@@ -444,7 +482,6 @@ document.addEventListener("click", async e => {
   }
 });
 
-$("#timerOther").addEventListener("change", e => { if (e.target.value) startTimer(e.target.value); });
 $("#taskTool").addEventListener("change", e => { ui.taskTool = e.target.value; render(true); });
 $("#entryForm [name=project]").addEventListener("change", () => render(true));
 $("#projectForm [name=hasContract]").addEventListener("change", e => { $(".contractFields").hidden = !e.target.checked; });
@@ -554,9 +591,9 @@ document.addEventListener("submit", async e => {
 function openQuick() { const dlg = $("#quick"); $("#quickText").value = LS.get("draft.quick") || ""; dlg.showModal(); setTimeout(() => $("#quickText").focus(), 50); }
 $("#quick").addEventListener("close", async () => {
   if ($("#quick").returnValue !== "ok") return;
-  const n = await addInbox($("#quickText").value);
-  LS.del("draft.quick");
-  if (n) toast(`受け箱に ${n}件 入れました`);
+  const lines = $("#quickText").value.split(/\n+/).map(x => x.trim()).filter(Boolean);
+  LS.del("draft.quick"); $("#quickText").value = "";
+  for (const line of lines) await handleSpeech(line);
 });
 $("#quickText").addEventListener("keydown", e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { $("#quick").returnValue = "ok"; $("#quick").close("ok"); } });
 document.addEventListener("keydown", e => {
@@ -576,6 +613,220 @@ function restoreDrafts() {
   for (const [sel, key] of drafts) { const v = LS.get(key); if (v != null && v !== "") $(sel).value = v; }
 }
 document.addEventListener("focusout", () => setTimeout(() => { if (ui.dirty && !document.activeElement?.closest(".edit")) render(); }, 0));
+
+// ---------- 声で入れる ----------
+// 「さっき話したこと」はこの端末だけに残す（直す・取り消すための控え）
+const said = { list: (() => { try { return JSON.parse(LS.get("said") || "[]"); } catch (e) { return []; } })() };
+const saveSaid = () => LS.set("said", JSON.stringify(said.list.slice(0, 30)));
+const WDC = d => "月火水木金土日"[K.weekday(d)];
+const KIND_LABEL = { task: "タスク", entry: "記録", inbox: "受け箱", timer: "計測", none: "—" };
+
+function renderSaid() {
+  const td = today();
+  const items = said.list.filter(x => x.at.slice(0, 10) >= K.addDays(td, -1)).slice(0, 6);
+  $("#saidList").innerHTML = items.length ? items.map(x => `<li class="${x.gone ? "gone" : ""}"><p class="q">「${esc(x.text)}」</p>
+    <div class="r"><span class="what"><span class="kind">${KIND_LABEL[x.kind] || ""}</span>${esc(x.what || "")}${x.gone ? "（取り消し）" : ""}</span>
+    ${x.gone || x.kind === "none" ? "" : `<button class="fix" data-fixsaid="${esc(x.id)}">直す</button>`}</div></li>`).join("")
+    : `<li class="empty">話した内容がここに並びます。違っていたら「直す」か、続けて「それB社じゃなくてC社」と話せば直せます。</li>`;
+}
+
+async function ensureAreaProject(area) {
+  if (!area) return "";
+  if (D().projects.some(p => p.id === area)) return area;
+  const a = amap()[area];
+  await commit({ type: "project.add", project: { id: area, name: a.name, area, status: "active", contract: null, money: "", created: today() } }, `プロジェクト追加: ${a.name}`);
+  return area;
+}
+const resolveProject = async r => r.project || (r.area ? ensureAreaProject(r.area) : "");
+
+async function perform(item, r) {
+  item.parsed = r;
+  item.gone = false;
+  if (r.kind === "timer.start") {
+    const pid = await resolveProject(r);
+    if (!pid) { r = { ...r, kind: "inbox" }; }
+    else {
+      await startTimer(pid);
+      Object.assign(item, { kind: "timer", ref: { type: "timer", start: D().timer?.start }, what: `${pname(pid)} を計測中` });
+      return;
+    }
+  }
+  if (r.kind === "timer.stop") {
+    if (!D().timer) { Object.assign(item, { kind: "none", ref: null, what: "動いているタイマーはありません" }); return; }
+    const entry = await stopTimer({ silent: true });
+    Object.assign(item, entry ? { kind: "entry", ref: { type: "entry", id: entry.id, date: entry.date }, what: `${pname(entry.project)} ${h(entry.hours)}h を記録` }
+      : { kind: "none", ref: null, what: "5分未満なので記録しませんでした" });
+    return;
+  }
+  if (r.kind === "entry") {
+    const pid = await resolveProject(r);
+    if (pid) {
+      const entry = { id: K.newId(ids(D().entries)), date: r.date || today(), project: pid, task: "", hours: r.hours || 1, start: r.start || "", end: r.end || "",
+        memo: r.memo ?? "", source: "voice", while: false, with: "" };
+      await commit({ type: "entry.add", entry }, `稼働記録: ${entry.date} ${pname(pid)} ${K.fmtNum(entry.hours)}h（声）`);
+      Object.assign(item, { kind: "entry", ref: { type: "entry", id: entry.id, date: entry.date },
+        what: `${pname(pid)} ${h(entry.hours)}h${entry.start ? ` · ${entry.start}〜${entry.end}` : ""}${entry.date !== today() ? ` · ${shortDate(entry.date)}` : ""}` });
+      return;
+    }
+    r = { ...r, kind: "inbox", note: `${h(r.hours)}h・どのプロジェクトか分からないので受け箱へ` };
+  }
+  if (r.kind === "task") {
+    const pid = await resolveProject(r);
+    const task = { id: K.newId(ids(D().tasks)), title: r.title || item.text, project: pid, status: "next", due: r.due || "", created: today() };
+    await commit({ type: "task.add", task }, `タスク追加: ${task.title}（声）`);
+    Object.assign(item, { kind: "task", ref: { type: "task", id: task.id }, what: `${task.title}${pid ? ` · ${pname(pid)}` : ""}${task.due ? ` · ${shortDate(task.due)} ${WDC(task.due)}` : ""}` });
+    return;
+  }
+  const id = K.newId(ids(D().inbox));
+  await commit({ type: "inbox.add", item: { id, text: item.text, created: item.at, source: "voice" } }, `受け箱: ${item.text.slice(0, 30)}（声）`);
+  Object.assign(item, { kind: "inbox", ref: { type: "inbox", id }, what: r.note || (r.project ? pname(r.project) : r.area ? amap()[r.area].name : "あとで整理") });
+}
+
+async function undoRef(item) {
+  const ref = item.ref;
+  if (!ref) return;
+  if (ref.type === "entry" && D().entries.some(e => e.id === ref.id)) await commit({ type: "entry.delete", id: ref.id, date: ref.date }, "声の記録を取り消し");
+  if (ref.type === "task" && D().tasks.some(t => t.id === ref.id)) await commit({ type: "task.delete", id: ref.id }, "声のタスクを取り消し");
+  if (ref.type === "inbox" && D().inbox.some(t => t.id === ref.id)) await commit({ type: "inbox.delete", id: ref.id }, "声の受け箱を取り消し");
+  if (ref.type === "timer" && D().timer && D().timer.start === ref.start) await commit({ type: "timer.set", timer: null }, "タイマーを取り消し");
+}
+async function undoSaid(item) { await undoRef(item); item.gone = true; saveSaid(); render(true); toast("取り消しました"); }
+// 種類を変える（タスク ⇄ 記録 ⇄ 受け箱）
+async function convertSaid(item, to, patch = {}) {
+  const base = item.parsed || {};
+  const r = { ...base, ...patch, kind: to };
+  if (to === "task" && !r.title) r.title = item.text;
+  if (to === "entry") { r.hours = r.hours || 1; r.date = r.date || item.at.slice(0, 10); r.memo = r.memo ?? item.text; }
+  await undoRef(item);
+  await perform(item, r);
+  saveSaid(); render(true);
+}
+// 中身を直す（プロジェクト・時間・期限・日付）
+async function patchSaid(item, patch) {
+  if (patch.area && !patch.project) patch.project = await ensureAreaProject(patch.area);
+  const ref = item.ref;
+  if (ref?.type === "entry") {
+    const p = {};
+    if (patch.project) p.project = patch.project;
+    if (patch.hours) p.hours = patch.hours;
+    if (patch.date && patch.date.slice(0, 7) === ref.date.slice(0, 7)) p.date = patch.date;
+    else if (patch.date) return convertSaid(item, "entry", patch);
+    await commit({ type: "entry.update", id: ref.id, date: ref.date, patch: p }, "声の記録を修正");
+    if (p.date) ref.date = p.date;
+    const e = D().entries.find(x => x.id === ref.id);
+    item.parsed = { ...item.parsed, ...patch };
+    item.what = `${pname(e.project)} ${h(e.hours)}h${e.start ? ` · ${e.start}〜${e.end}` : ""}${e.date !== today() ? ` · ${shortDate(e.date)}` : ""}`;
+  } else if (ref?.type === "task") {
+    const p = {};
+    if (patch.project != null) p.project = patch.project;
+    if (patch.due != null) p.due = patch.due;
+    await commit({ type: "task.update", id: ref.id, patch: p }, "声のタスクを修正");
+    const t = D().tasks.find(x => x.id === ref.id);
+    item.parsed = { ...item.parsed, ...patch };
+    item.what = `${t.title}${t.project ? ` · ${pname(t.project)}` : ""}${t.due ? ` · ${shortDate(t.due)} ${WDC(t.due)}` : ""}`;
+  } else if (ref?.type === "timer" && patch.project) {
+    const t = D().timer;
+    if (t && t.start === ref.start) await commit({ type: "timer.set", timer: { ...t, project: patch.project } }, "タイマーのプロジェクトを修正");
+    item.what = `${pname(patch.project)} を計測中`;
+  } else if (item.kind === "inbox") {
+    if (item.parsed?.hours && patch.project) return convertSaid(item, "entry", patch);
+    item.parsed = { ...item.parsed, ...patch };
+    item.what = patch.project ? pname(patch.project) : item.what;
+  }
+  saveSaid(); render(true);
+}
+
+async function handleSpeech(text) {
+  text = String(text || "").trim();
+  if (!text) return;
+  if (!S) { toast("先に設定で GitHub に接続してください"); return; }
+  const last = said.list.find(x => !x.gone && x.kind !== "none") || null;
+  const r = V.interpret(text, D(), { today: today(), now: nowTime(), last });
+  if (!r) return;
+  if (r.kind === "undo") { if (last) await undoSaid(last); else toast("取り消すものがありません"); return; }
+  if (r.kind === "fix") {
+    if (r.to) await convertSaid(last, r.to); else await patchSaid(last, r.patch);
+    toast("直しました"); return;
+  }
+  const item = { id: K.newId(), text, at: `${today()}T${nowTime()}` };
+  await perform(item, r);
+  said.list.unshift(item); saveSaid();
+  if (ui.tab !== "today") toast(`${KIND_LABEL[item.kind]}: ${item.what}`);
+  render(true);
+}
+
+// 直すシート
+let fixing = null;
+function openFixer(id) { fixing = said.list.find(x => x.id === id); if (!fixing) return; renderFixer(); $("#fixer").showModal(); }
+function renderFixer() {
+  const x = fixing, td = today();
+  const cur = x.ref?.type === "entry" ? D().entries.find(e => e.id === x.ref.id) : x.ref?.type === "task" ? D().tasks.find(t => t.id === x.ref.id) : null;
+  const curProject = cur?.project || (x.ref?.type === "timer" ? D().timer?.project : "") || x.parsed?.project || "";
+  const projs = K.recentProjects(D(), 8);
+  if (curProject && !projs.some(p => p.id === curProject) && pmap()[curProject]) projs.unshift(pmap()[curProject]);
+  const kindBtns = ["task", "entry", "inbox"].map(k => `<button data-fk="${k}" class="${x.kind === k ? "on" : ""}">${KIND_LABEL[k]}</button>`).join("");
+  let extra = "";
+  if (x.kind === "entry" && cur) {
+    extra = `<div class="fixsec"><p class="eyebrow">時間</p><div class="chips">${[0.25, 0.5, 1, 1.5, 2, 3, 4, 8].map(v => `<button data-fh="${v}" class="${cur.hours === v ? "on" : ""}">${h(v)}h</button>`).join("")}</div></div>
+      <div class="fixsec"><p class="eyebrow">日付</p><div class="chips">${[0, 1, 2].map(n => { const d = K.addDays(td, -n); return `<button data-fdate="${d}" class="${cur.date === d ? "on" : ""}">${["今日", "昨日", "おととい"][n]}</button>`; }).join("")}</div></div>`;
+  }
+  if (x.kind === "task" && cur) {
+    const fri = K.addDays(td, (4 - K.weekday(td) + 7) % 7);
+    extra = `<div class="fixsec"><p class="eyebrow">期限</p><div class="chips">${[["今日", td], ["明日", K.addDays(td, 1)], [`金曜 ${shortDate(fri)}`, fri], ["来週", K.addDays(fri, 7)], ["なし", ""]]
+      .map(([l, d]) => `<button data-fd="${d}" class="${(cur.due || "") === d ? "on" : ""}">${l}</button>`).join("")}</div></div>`;
+  }
+  $("#fixBody").innerHTML = `<p class="fixq">「${esc(x.text)}」</p>
+    <div class="fixsec"><p class="eyebrow">種類</p><div class="chips">${kindBtns}</div></div>
+    ${x.kind !== "inbox" || x.parsed?.hours ? `<div class="fixsec"><p class="eyebrow">プロジェクト</p><div class="chips">${projs.map(p => `<button data-fp="${esc(p.id)}" class="${p.id === curProject ? "on" : ""}">${esc(p.name)}</button>`).join("")}
+      ${D().areas.filter(a => !D().projects.some(p => p.area === a.id)).slice(0, 6).map(a => `<button data-fa="${a.id}">${esc(a.name)}</button>`).join("")}</div></div>` : ""}
+    ${extra}
+    <div class="row" style="margin-top:16px"><button class="primary" data-fclose>閉じる</button><button data-fundo style="margin-left:auto">取り消す</button></div>`;
+}
+async function fixerClick(b) {
+  const d = b.dataset, x = fixing;
+  if (d.fclose != null) { $("#fixer").close(); return; }
+  if (d.fundo != null) { $("#fixer").close(); return undoSaid(x); }
+  if (d.fk && d.fk !== x.kind) await convertSaid(x, d.fk);
+  if (d.fp) await patchSaid(x, { project: d.fp });
+  if (d.fa) await patchSaid(x, { area: d.fa });
+  if (d.fh) await patchSaid(x, { hours: Number(d.fh) });
+  if (d.fdate) await patchSaid(x, { date: d.fdate });
+  if (d.fd != null) await patchSaid(x, { due: d.fd });
+  renderFixer();
+}
+
+// 音声認識（Web Speech API）。使えない環境では文字入力（キーボードのマイク）に切り替える
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, finalText = "", liveTimer = null;
+function showLive(text) { const l = $("#live"); l.hidden = !text; l.textContent = text; clearTimeout(liveTimer); }
+function setListening(on) { $("#talk").classList.toggle("listening", on); $("#talkLabel").textContent = on ? "聞いています…（押すと終わる）" : "押して話す"; }
+function toggleListening() {
+  if (rec) { rec.stop(); return; }
+  if (!SR) { toast("この画面では音声認識が使えないので、キーボードのマイクで話してください"); openQuick(); return; }
+  try {
+    rec = new SR(); rec.lang = "ja-JP"; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
+  } catch (e) { rec = null; openQuick(); return; }
+  finalText = "";
+  rec.onresult = ev => {
+    let interim = "";
+    for (let i = ev.resultIndex; i < ev.results.length; i++) { const r = ev.results[i]; if (r.isFinal) finalText += r[0].transcript; else interim += r[0].transcript; }
+    showLive(finalText + interim);
+  };
+  rec.onerror = ev => {
+    if (ev.error === "not-allowed" || ev.error === "service-not-allowed") { toast("マイクが使えないので、文字で入力に切り替えます"); openQuick(); }
+    else if (ev.error === "no-speech") toast("聞き取れませんでした。もう一度どうぞ");
+    else if (ev.error !== "aborted") toast("音声認識のエラー: " + ev.error);
+  };
+  rec.onend = async () => {
+    rec = null; setListening(false);
+    const text = finalText.trim();
+    if (text) { showLive(text); await handleSpeech(text); }
+    liveTimer = setTimeout(() => showLive(""), 2500);
+  };
+  try { rec.start(); setListening(true); showLive(""); }
+  catch (e) { rec = null; openQuick(); }
+}
+$("#fixer").addEventListener("click", e => { if (e.target === $("#fixer")) $("#fixer").close(); });
 
 // ---------- 起動 ----------
 async function handleUrl() {
@@ -611,7 +862,7 @@ async function main() {
   if (ui.focusEntry) $("#entryForm [name=hours]").focus();
 }
 main();
-setInterval(() => { const t = D().timer, el = $("#tel"); if (t && el) el.textContent = elapsed(t).text; }, 20000);
+setInterval(() => { const t = D().timer, el = $("#tel"); if (t && el) { el.textContent = elapsed(t).text; } }, 15000);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && S) reload(); });
 window.addEventListener("online", () => S && S.flush().then(() => render()).catch(() => {}));
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
