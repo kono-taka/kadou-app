@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>稼働管理</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#2563eb">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="稼働管理">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+:root {
+  --bg: #f6f7f9; --card: #fff; --text: #1d2330; --muted: #6b7280; --line: #e5e7eb;
+  --accent: #2563eb; --under: #94a3b8; --ok: #16a34a; --over: #ea580c; --danger: #dc2626;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #111418; --card: #1a1f26; --text: #e5e7eb; --muted: #9ca3af; --line: #2d3440;
+          --accent: #60a5fa; --under: #64748b; --ok: #22c55e; --over: #fb923c; --danger: #f87171; }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--text);
+  font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; font-size: 15px; }
+body.busy { cursor: progress; }
+main { max-width: 960px; margin: 0 auto; padding: 12px 16px calc(24px + env(safe-area-inset-bottom)); }
+h1 { font-size: 19px; margin: 0; }
+h2 { font-size: 14px; margin: 0 0 10px; color: var(--muted); font-weight: 600; }
+section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin-bottom: 12px; }
+header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0 4px; }
+#status { font-size: 12px; color: var(--muted); margin-bottom: 10px; min-height: 1em; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+button { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--text);
+  padding: 7px 12px; border-radius: 9px; cursor: pointer; touch-action: manipulation; }
+button.primary { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+button.link { border: none; background: none; color: var(--muted); padding: 4px 8px; }
+button.link:hover { color: var(--danger); }
+button.icon { padding: 7px 10px; }
+.seg { display: inline-flex; }
+.seg button { border-radius: 0; } .seg button:first-child { border-radius: 9px 0 0 9px; } .seg button:last-child { border-radius: 0 9px 9px 0; }
+.seg button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+.nav { display: flex; gap: 6px; align-items: center; }
+.nav .label { font-weight: 600; min-width: 130px; text-align: center; font-variant-numeric: tabular-nums; }
+form.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+form.grid .full { grid-column: 1 / -1; }
+@media (min-width: 720px) { form.grid.log { grid-template-columns: 1.3fr 1fr 0.8fr 1.6fr auto; align-items: end; } form.grid.log .full { grid-column: auto; } }
+label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); min-width: 0; }
+input, select { font: inherit; font-size: 16px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px;
+  background: var(--card); color: var(--text); width: 100%; min-width: 0; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
+.chips button { padding: 3px 10px; font-size: 13px; border-radius: 999px; color: var(--muted); }
+.client { padding: 10px 0; border-top: 1px solid var(--line); }
+.client:first-child { border-top: none; padding-top: 0; }
+.client .head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.client .name { font-weight: 600; }
+.client .contract { color: var(--muted); font-size: 12px; margin-left: 6px; }
+.nums { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+.pacetxt { color: var(--accent); }
+.meter { position: relative; height: 10px; background: var(--line); border-radius: 5px; margin-top: 6px; }
+.meter > div { height: 100%; border-radius: 5px; }
+.meter .mark { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--text); opacity: .5; }
+.meter .mark.pace { background: var(--accent); opacity: 1; }
+.under { background: var(--under); } .ok { background: var(--ok); } .over { background: var(--over); }
+.c-ok { color: var(--ok); } .c-over { color: var(--over); } .c-under { color: var(--text); }
+.pill { font-size: 12px; padding: 1px 8px; border-radius: 999px; color: #fff; margin-left: 4px; }
+.total { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); font-weight: 600; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 7px 4px; border-bottom: 1px solid var(--line); font-size: 14px; white-space: nowrap; }
+td.memo { white-space: normal; color: var(--muted); font-size: 13px; }
+th { color: var(--muted); font-weight: 500; font-size: 12px; }
+td.num, th.num { text-align: right; }
+.scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.muted { color: var(--muted); font-size: 13px; }
+.archived { opacity: .55; }
+.crow { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 10px; padding: 9px 0; border-top: 1px solid var(--line); align-items: center; }
+.crow:first-child { border-top: none; }
+.cname { font-weight: 600; }
+.cedit { display: flex; gap: 6px; align-items: center; }
+.cedit select { width: auto; } .cedit input.amount { width: 76px; }
+details summary { cursor: pointer; color: var(--accent); margin-top: 10px; }
+#toast { position: fixed; bottom: calc(20px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg);
+  padding: 9px 14px; border-radius: 9px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 90vw; text-align: center; z-index: 10; }
+#toast.show { opacity: .94; }
+#setup ol { padding-left: 20px; line-height: 1.7; }
+#setupMsg { color: var(--danger); font-size: 13px; min-height: 1em; }
+.row-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+code { font-size: 13px; background: var(--bg); padding: 1px 5px; border-radius: 5px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>稼働管理</h1>
+    <div class="nav">
+      <button class="icon" id="refresh" title="最新を読み込む" aria-label="最新を読み込む">⟳</button>
+      <button class="icon" id="openSetup" title="接続設定" aria-label="接続設定">⚙</button>
+    </div>
+  </header>
+  <div id="status"></div>
+
+  <div id="setup" hidden>
+    <section>
+      <h2>はじめに：データの保存先（GitHub）に接続</h2>
+      <ol class="muted">
+        <li><a id="tokenLink" target="_blank" rel="noopener">GitHub でトークンを作る</a>。「Repository access」で <b>Only select repositories</b> → データ用リポジトリ（<code>kadou-kanri</code>）だけを選び、「Contents」が <b>Read and write</b> になっていることを確認して作成します。</li>
+        <li>表示されたトークン（<code>github_pat_…</code>）を下に貼り付けて「接続」。</li>
+        <li>スマホでは、PCで接続したあと「別の端末用リンクをコピー」を使うと、トークンを打ち直さずに設定できます。</li>
+      </ol>
+      <form class="grid" id="setupForm" autocomplete="off">
+        <label>GitHub ユーザー名<input name="owner" required autocapitalize="off"></label>
+        <label>データ用リポジトリ<input name="repo" required autocapitalize="off"></label>
+        <label class="full">トークン<input name="token" type="password" required autocapitalize="off" placeholder="github_pat_…"></label>
+        <label>ブランチ<input name="branch" autocapitalize="off"></label>
+        <div class="full" id="setupMsg"></div>
+        <div class="full row-btns">
+          <button class="primary">接続</button>
+          <button type="button" id="setupCancel">戻る</button>
+        </div>
+      </form>
+    </section>
+    <section>
+      <h2>この端末の設定</h2>
+      <div class="row-btns">
+        <button type="button" id="copyLink">別の端末用リンクをコピー</button>
+        <button type="button" id="logout">この端末から接続を解除</button>
+      </div>
+      <p class="muted">リンクにはトークンが含まれます。自分の端末以外には送らないでください。トークンはこの端末のブラウザにだけ保存されます。</p>
+    </section>
+  </div>
+
+  <div id="app" hidden>
+    <section>
+      <h2>稼働を記録</h2>
+      <form class="grid log" id="logForm">
+        <label class="full">クライアント<select name="client" id="logClient" required></select></label>
+        <label>日付<input type="date" name="date" id="logDate" required>
+          <span class="chips" id="dateChips"><button type="button" data-d="0">今日</button><button type="button" data-d="1">昨日</button></span></label>
+        <label>時間<input name="hours" id="logHours" inputmode="decimal" placeholder="1.5 / 1:30" required autocomplete="off">
+          <span class="chips" id="chips"><button type="button" data-h="0.5">0.5</button><button type="button" data-h="1">1</button><button type="button" data-h="2">2</button><button type="button" data-h="4">4</button><button type="button" data-h="8">8</button></span></label>
+        <label class="full">メモ<input name="memo" placeholder="作業内容（任意）" autocomplete="off"></label>
+        <div class="full"><button class="primary" style="width:100%">記録</button></div>
+      </form>
+    </section>
+
+    <div class="toolbar">
+      <div class="seg" id="seg"><button data-p="week">週</button><button data-p="month">月</button></div>
+      <div class="nav">
+        <button id="prev" aria-label="前へ">◀</button>
+        <span class="label" id="plabel"></span>
+        <button id="next" aria-label="次へ">▶</button>
+        <button id="now">今</button>
+      </div>
+    </div>
+
+    <section>
+      <h2 id="reportTitle">契約に対する実績</h2>
+      <div id="report"></div>
+      <p class="muted" style="margin-bottom:0">青い線は「今日までの目安」（平日の経過日数で按分）。</p>
+    </section>
+
+    <section>
+      <h2 id="histTitle">推移</h2>
+      <div class="scroll"><table id="hist"></table></div>
+      <p class="muted" style="margin-bottom:0">実績 / 契約（時間）。<span class="c-ok">緑</span>は契約比 90〜110%、<span class="c-over">オレンジ</span>は 110% 超。</p>
+    </section>
+
+    <section>
+      <h2>この期間の記録</h2>
+      <div class="scroll"><table id="logs"></table></div>
+    </section>
+
+    <section>
+      <h2>クライアント</h2>
+      <div id="clients"></div>
+      <details id="addClient">
+        <summary>＋ クライアントを追加</summary>
+        <form class="grid" id="clientForm" style="margin-top:10px">
+          <label class="full">名前<input name="name" required></label>
+          <label>契約<select name="contract_type" id="ctype"></select></label>
+          <label>N<input name="amount" type="number" inputmode="decimal" step="0.25" min="0" required></label>
+          <label class="full">メモ<input name="note" placeholder="契約条件など（任意）"></label>
+          <div class="full"><button class="primary">追加</button></div>
+        </form>
+      </details>
+      <p class="muted" id="hpd"></p>
+    </section>
+  </div>
+</main>
+<div id="toast"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
