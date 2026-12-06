@@ -14,6 +14,7 @@ const LS = {
 };
 function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 2600); }
 const today = () => K.localToday();
+const isWide = () => matchMedia("(min-width: 760px)").matches;
 const nowTime = () => K.localTime();
 const cls = r => r == null ? "under" : r < 0.9 ? "under" : r <= 1.1 ? "ok" : "over";
 const shortDate = d => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`;
@@ -104,6 +105,8 @@ async function setTaskDone(id, done) {
 // ---------- 描画 ----------
 function render(force = false) {
   updateSync();
+  layout(); updateDock();
+  { const now = new Date(); $("#dateline").textContent = `${now.getMonth() + 1}月${now.getDate()}日 ${"日月火水木金土"[now.getDay()]}曜`; }
   if (!force && S && S.version === renderedVersion) return;
   // 入力中の編集フォームがあるときは、消さないよう描画を後回しにする
   const ae = document.activeElement;
@@ -125,6 +128,26 @@ function render(force = false) {
   if (ui.tab === "tasks") renderTasks();
   if (ui.tab === "time") renderTime();
   if (ui.tab === "settings") renderSettings();
+}
+// スマホ: タブと線表の移動ボタンを画面下（親指の届く範囲）へ、PC: 上へ
+const home = { tabs: null, gnav: null };
+function layout() {
+  const tabs = $("#tabs"), gnav = $("#gnav");
+  if (!home.tabs) { home.tabs = [tabs.parentElement, tabs.nextSibling]; home.gnav = [gnav.parentElement, gnav.nextSibling]; }
+  if (!isWide()) {
+    if (tabs.parentElement !== $("#voicebar")) $("#voicebar").appendChild(tabs);
+    if (gnav.parentElement !== $("#dockLeft")) $("#dockLeft").appendChild(gnav);
+  } else {
+    if (tabs.parentElement !== home.tabs[0]) home.tabs[0].insertBefore(tabs, home.tabs[1]);
+    if (gnav.parentElement !== home.gnav[0]) home.gnav[0].insertBefore(gnav, home.gnav[1]);
+  }
+  $("#dockLeft").hidden = ui.tab !== "plan";
+}
+matchMedia("(min-width: 760px)").addEventListener("change", () => render(true));
+function updateDock() {
+  const t = D().timer, b = $("#dockStop");
+  b.hidden = !t;
+  if (t) $("#dockStopT").textContent = `${(pname(t.project) || "").slice(0, 6)} ${elapsed(t).text}`;
 }
 function updateSync() {
   const el = $("#sync");
@@ -154,8 +177,7 @@ function taskLi(t, { play = true, showProject = true } = {}) {
     ${ui.editTask === t.id ? `<li class="editli">${taskEditForm(t)}</li>` : ""}`;
 }
 function renderToday() {
-  const td = today(), now = new Date();
-  $("#dateline").textContent = `${now.getMonth() + 1}月${now.getDate()}日 ${"日月火水木金土"[now.getDay()]}曜`;
+  const td = today();
   const es = D().entries.filter(e => e.date === td).sort((a, b) => (a.start || "99").localeCompare(b.start || "99"));
   const t = D().timer;
   const runH = t && t.start.slice(0, 10) === td ? elapsed(t).mins / 60 : 0;
@@ -463,6 +485,8 @@ document.addEventListener("click", async e => {
   if (b.id === "now") { ui.anchor = null; return render(true); }
   if (b.id === "refresh") { toast("読み込み中…"); return reload(); }
   if (b.id === "talk") return toggleListening();
+  if (b.id === "dockAdd") return openSheet(null, {});
+  if (b.id === "dockStop") return stopTimer();
   if (b.id === "gPrev" || b.id === "gNext") { ui.gStart = K.addDays(planRange()[0], b.id === "gPrev" ? -7 : 7); return render(true); }
   if (b.id === "gToday") { ui.gStart = null; return render(true); }
   if (b.id === "gAdd") return openSheet(null, {});
@@ -819,7 +843,10 @@ async function fixerClick(b) {
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let rec = null, finalText = "", liveTimer = null;
 function showLive(text) { const l = $("#live"); l.hidden = !text; l.textContent = text; clearTimeout(liveTimer); }
-function setListening(on) { $("#talk").classList.toggle("listening", on); $("#talkLabel").textContent = on ? "聞いています…（押すと終わる）" : "押して話す"; }
+function setListening(on) {
+  $("#talk").classList.toggle("listening", on); $("#talkLabel").textContent = on ? "聞いています…（押すと終わる）" : "押して話す";
+  if (on && !isWide() && $("#live").hidden) showLive("聞いています…（もう一度押すと終わる）");
+}
 function toggleListening() {
   if (rec) { rec.stop(); return; }
   if (!SR) { toast("この画面では音声認識が使えないので、キーボードのマイクで話してください"); openQuick(); return; }
@@ -882,13 +909,12 @@ async function main() {
   if (ui.focusEntry) $("#entryForm [name=hours]").focus();
 }
 main();
-setInterval(() => { const t = D().timer, el = $("#tel"); if (t && el) { el.textContent = elapsed(t).text; } }, 15000);
+setInterval(() => { const t = D().timer, el = $("#tel"); if (t && el) { el.textContent = elapsed(t).text; } updateDock(); }, 15000);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && S) reload(); });
 window.addEventListener("online", () => S && S.flush().then(() => render()).catch(() => {}));
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 
 // ---------- 線表（ガントチャート） ----------
-const isWide = () => matchMedia("(min-width: 760px)").matches;
 const foldSet = () => { try { return new Set(JSON.parse(LS.get("gfold") || "[]")); } catch (e) { return new Set(); } };
 const OVERDUE = t => t.status !== "done" && t.due && t.due < today();
 function planRange() {
