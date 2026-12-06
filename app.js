@@ -50,7 +50,7 @@ function showSetup(cfg) {
   const owner = f.owner.value || "";
   q("#tokenLink").href = "https://github.com/settings/personal-access-tokens/new?" + new URLSearchParams({
     name: "kadou-app", description: "稼働管理アプリ用（kadou-kanri のデータ読み書き）",
-    ...(owner ? { target_name: owner } : {}), expires_in: "366", contents: "write",
+    ...(owner ? { target_name: owner } : {}), expires_in: "365", contents: "write",
   });
 }
 
