@@ -3,194 +3,231 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>稼働管理</title>
+<title>暮らしと仕事</title>
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#2563eb">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="稼働管理">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="暮らしと仕事">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
-<style>
-:root {
-  --bg: #f6f7f9; --card: #fff; --text: #1d2330; --muted: #6b7280; --line: #e5e7eb;
-  --accent: #2563eb; --under: #94a3b8; --ok: #16a34a; --over: #ea580c; --danger: #dc2626;
-}
-@media (prefers-color-scheme: dark) {
-  :root { --bg: #111418; --card: #1a1f26; --text: #e5e7eb; --muted: #9ca3af; --line: #2d3440;
-          --accent: #60a5fa; --under: #64748b; --ok: #22c55e; --over: #fb923c; --danger: #f87171; }
-}
-* { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
-body { margin: 0; background: var(--bg); color: var(--text);
-  font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; font-size: 15px; }
-body.busy { cursor: progress; }
-main { max-width: 960px; margin: 0 auto; padding: 12px 16px calc(24px + env(safe-area-inset-bottom)); }
-h1 { font-size: 19px; margin: 0; }
-h2 { font-size: 14px; margin: 0 0 10px; color: var(--muted); font-weight: 600; }
-section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin-bottom: 12px; }
-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0 4px; }
-#status { font-size: 12px; color: var(--muted); margin-bottom: 10px; min-height: 1em; }
-.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
-button { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--text);
-  padding: 7px 12px; border-radius: 9px; cursor: pointer; touch-action: manipulation; }
-button.primary { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
-button.link { border: none; background: none; color: var(--muted); padding: 4px 8px; }
-button.link:hover { color: var(--danger); }
-button.icon { padding: 7px 10px; }
-.seg { display: inline-flex; }
-.seg button { border-radius: 0; } .seg button:first-child { border-radius: 9px 0 0 9px; } .seg button:last-child { border-radius: 0 9px 9px 0; }
-.seg button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
-.nav { display: flex; gap: 6px; align-items: center; }
-.nav .label { font-weight: 600; min-width: 130px; text-align: center; font-variant-numeric: tabular-nums; }
-form.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-form.grid .full { grid-column: 1 / -1; }
-@media (min-width: 720px) { form.grid.log { grid-template-columns: 1.3fr 1fr 0.8fr 1.6fr auto; align-items: end; } form.grid.log .full { grid-column: auto; } }
-label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); min-width: 0; }
-input, select { font: inherit; font-size: 16px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px;
-  background: var(--card); color: var(--text); width: 100%; min-width: 0; }
-.chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
-.chips button { padding: 3px 10px; font-size: 13px; border-radius: 999px; color: var(--muted); }
-.client { padding: 10px 0; border-top: 1px solid var(--line); }
-.client:first-child { border-top: none; padding-top: 0; }
-.client .head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
-.client .name { font-weight: 600; }
-.client .contract { color: var(--muted); font-size: 12px; margin-left: 6px; }
-.nums { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
-.pacetxt { color: var(--accent); }
-.meter { position: relative; height: 10px; background: var(--line); border-radius: 5px; margin-top: 6px; }
-.meter > div { height: 100%; border-radius: 5px; }
-.meter .mark { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--text); opacity: .5; }
-.meter .mark.pace { background: var(--accent); opacity: 1; }
-.under { background: var(--under); } .ok { background: var(--ok); } .over { background: var(--over); }
-.c-ok { color: var(--ok); } .c-over { color: var(--over); } .c-under { color: var(--text); }
-.pill { font-size: 12px; padding: 1px 8px; border-radius: 999px; color: #fff; margin-left: 4px; }
-.total { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); font-weight: 600; }
-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-th, td { text-align: left; padding: 7px 4px; border-bottom: 1px solid var(--line); font-size: 14px; white-space: nowrap; }
-td.memo { white-space: normal; color: var(--muted); font-size: 13px; }
-th { color: var(--muted); font-weight: 500; font-size: 12px; }
-td.num, th.num { text-align: right; }
-.scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-.muted { color: var(--muted); font-size: 13px; }
-.archived { opacity: .55; }
-.crow { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 10px; padding: 9px 0; border-top: 1px solid var(--line); align-items: center; }
-.crow:first-child { border-top: none; }
-.cname { font-weight: 600; }
-.cedit { display: flex; gap: 6px; align-items: center; }
-.cedit select { width: auto; } .cedit input.amount { width: 76px; }
-details summary { cursor: pointer; color: var(--accent); margin-top: 10px; }
-#toast { position: fixed; bottom: calc(20px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg);
-  padding: 9px 14px; border-radius: 9px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 90vw; text-align: center; z-index: 10; }
-#toast.show { opacity: .94; }
-#setup ol { padding-left: 20px; line-height: 1.7; }
-#setupMsg { color: var(--danger); font-size: 13px; min-height: 1em; }
-.row-btns { display: flex; gap: 8px; flex-wrap: wrap; }
-code { font-size: 13px; background: var(--bg); padding: 1px 5px; border-radius: 5px; }
-</style>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-<main>
-  <header>
-    <h1>稼働管理</h1>
-    <div class="nav">
-      <button class="icon" id="refresh" title="最新を読み込む" aria-label="最新を読み込む">⟳</button>
-      <button class="icon" id="openSetup" title="接続設定" aria-label="接続設定">⚙</button>
-    </div>
-  </header>
-  <div id="status"></div>
+<div id="shell">
+  <nav id="tabs">
+    <div class="brand">暮らしと仕事</div>
+    <button data-tab="today" class="on"><span class="ti">◎</span><span>今日</span></button>
+    <button data-tab="inbox"><span class="ti">✉︎</span><span>受け箱<b class="badge" id="inboxBadge" hidden></b></span></button>
+    <button data-tab="tasks"><span class="ti">☑︎</span><span>タスク</span></button>
+    <button data-tab="time"><span class="ti">◷</span><span>時間</span></button>
+    <button data-tab="settings" class="pc-only"><span class="ti">⚙</span><span>設定</span></button>
+  </nav>
 
-  <div id="setup" hidden>
-    <section>
-      <h2>はじめに：データの保存先（GitHub）に接続</h2>
-      <ol class="muted">
-        <li><a id="tokenLink" target="_blank" rel="noopener">GitHub でトークンを作る</a>。「Repository access」で <b>Only select repositories</b> → データ用リポジトリ（<code>kadou-kanri</code>）だけを選び、「Contents」が <b>Read and write</b> になっていることを確認して作成します。</li>
-        <li>表示されたトークン（<code>github_pat_…</code>）を下に貼り付けて「接続」。</li>
-        <li>スマホでは、PCで接続したあと「別の端末用リンクをコピー」を使うと、トークンを打ち直さずに設定できます。</li>
-      </ol>
-      <form class="grid" id="setupForm" autocomplete="off">
-        <label>GitHub ユーザー名<input name="owner" required autocapitalize="off"></label>
-        <label>データ用リポジトリ<input name="repo" required autocapitalize="off"></label>
-        <label class="full">トークン<input name="token" type="password" required autocapitalize="off" placeholder="github_pat_…"></label>
-        <label>ブランチ<input name="branch" autocapitalize="off"></label>
-        <div class="full" id="setupMsg"></div>
-        <div class="full row-btns">
-          <button class="primary">接続</button>
-          <button type="button" id="setupCancel">戻る</button>
+  <main>
+    <header>
+      <h1 id="title">今日</h1>
+      <div class="hbtns">
+        <span id="sync" class="sync"></span>
+        <button class="icon" id="refresh" aria-label="最新を読み込む">⟳</button>
+        <button class="icon mobile-only" data-tab="settings" aria-label="設定">⚙</button>
+      </div>
+    </header>
+
+    <!-- ===== 今日 ===== -->
+    <section class="tab" id="tab-today">
+      <div id="timerAlert" class="card alert" hidden></div>
+      <div class="card">
+        <h2>今やってる</h2>
+        <div id="timerNow"></div>
+        <div id="timerButtons" class="pbtns"></div>
+        <div class="row" style="margin-top:8px">
+          <select id="timerOther" aria-label="ほかのプロジェクト"></select>
         </div>
-      </form>
-    </section>
-    <section>
-      <h2>この端末の設定</h2>
-      <div class="row-btns">
-        <button type="button" id="copyLink">別の端末用リンクをコピー</button>
-        <button type="button" id="logout">この端末から接続を解除</button>
       </div>
-      <p class="muted">リンクにはトークンが含まれます。自分の端末以外には送らないでください。トークンはこの端末のブラウザにだけ保存されます。</p>
-    </section>
-  </div>
 
-  <div id="app" hidden>
-    <section>
-      <h2>稼働を記録</h2>
-      <form class="grid log" id="logForm">
-        <label class="full">クライアント<select name="client" id="logClient" required></select></label>
-        <label>日付<input type="date" name="date" id="logDate" required>
-          <span class="chips" id="dateChips"><button type="button" data-d="0">今日</button><button type="button" data-d="1">昨日</button></span></label>
-        <label>時間<input name="hours" id="logHours" inputmode="decimal" placeholder="1.5 / 1:30" required autocomplete="off">
-          <span class="chips" id="chips"><button type="button" data-h="0.5">0.5</button><button type="button" data-h="1">1</button><button type="button" data-h="2">2</button><button type="button" data-h="4">4</button><button type="button" data-h="8">8</button></span></label>
-        <label class="full">メモ<input name="memo" placeholder="作業内容（任意）" autocomplete="off"></label>
-        <div class="full"><button class="primary" style="width:100%">記録</button></div>
-      </form>
-    </section>
-
-    <div class="toolbar">
-      <div class="seg" id="seg"><button data-p="week">週</button><button data-p="month">月</button></div>
-      <div class="nav">
-        <button id="prev" aria-label="前へ">◀</button>
-        <span class="label" id="plabel"></span>
-        <button id="next" aria-label="次へ">▶</button>
-        <button id="now">今</button>
+      <div class="card">
+        <h2>今日やること</h2>
+        <ul class="tasks" id="todayList"></ul>
+        <div class="row" style="margin-top:10px">
+          <span class="muted">今、何分空いてる？</span>
+          <div class="seg" id="freeSeg"><button data-m="5">5分</button><button data-m="30">30分</button><button data-m="90">90分</button><button data-m="0">全部</button></div>
+        </div>
+        <ul class="tasks" id="freeList"></ul>
       </div>
-    </div>
 
-    <section>
-      <h2 id="reportTitle">契約に対する実績</h2>
-      <div id="report"></div>
-      <p class="muted" style="margin-bottom:0">青い線は「今日までの目安」（平日の経過日数で按分）。</p>
+      <div class="card">
+        <h2>今日の記録 <span id="todayTotal" class="h2num"></span></h2>
+        <div id="todayNote" class="note" hidden></div>
+        <ul class="entries" id="todayEntries"></ul>
+        <button class="ghost" data-goto="time">＋ あとから申告</button>
+      </div>
+
+      <div class="card" id="todayContracts">
+        <h2>今週の契約の進み具合</h2>
+        <div id="contractMini"></div>
+      </div>
     </section>
 
-    <section>
-      <h2 id="histTitle">推移</h2>
-      <div class="scroll"><table id="hist"></table></div>
-      <p class="muted" style="margin-bottom:0">実績 / 契約（時間）。<span class="c-ok">緑</span>は契約比 90〜110%、<span class="c-over">オレンジ</span>は 110% 超。</p>
-    </section>
-
-    <section>
-      <h2>この期間の記録</h2>
-      <div class="scroll"><table id="logs"></table></div>
-    </section>
-
-    <section>
-      <h2>クライアント</h2>
-      <div id="clients"></div>
-      <details id="addClient">
-        <summary>＋ クライアントを追加</summary>
-        <form class="grid" id="clientForm" style="margin-top:10px">
-          <label class="full">名前<input name="name" required></label>
-          <label>契約<select name="contract_type" id="ctype"></select></label>
-          <label>N<input name="amount" type="number" inputmode="decimal" step="0.25" min="0" required></label>
-          <label class="full">メモ<input name="note" placeholder="契約条件など（任意）"></label>
-          <div class="full"><button class="primary">追加</button></div>
+    <!-- ===== 受け箱 ===== -->
+    <section class="tab" id="tab-inbox" hidden>
+      <div class="card">
+        <form id="inboxForm" class="stack">
+          <textarea id="inboxText" rows="2" placeholder="思いついたこと・やること（改行で複数）" enterkeyhint="done"></textarea>
+          <button class="primary">受け箱に入れる</button>
         </form>
-      </details>
-      <p class="muted" id="hpd"></p>
+      </div>
+      <div class="card">
+        <h2>未整理 <span id="inboxCount" class="h2num"></span></h2>
+        <ul class="inbox" id="inboxList"></ul>
+        <p class="muted small">「タスクにする」で行き先を決めると受け箱から消えます。いらないものは ✕。</p>
+      </div>
     </section>
-  </div>
-</main>
-<div id="toast"></div>
+
+    <!-- ===== タスク ===== -->
+    <section class="tab" id="tab-tasks" hidden>
+      <div class="card">
+        <form id="taskForm" class="grid">
+          <input class="full" name="title" placeholder="タスクを追加（例: A社の月次レポート下書き）" required autocomplete="off">
+          <select name="project" class="projSel"></select>
+          <select name="status"><option value="next">次にやる</option><option value="scheduled">予定（日付）</option><option value="waiting">待ち</option></select>
+          <button class="primary full">追加</button>
+        </form>
+      </div>
+      <div class="toolbar">
+        <div class="seg" id="taskSeg"><button data-s="next">次にやる</button><button data-s="scheduled">予定</button><button data-s="waiting">待ち</button><button data-s="done">完了</button></div>
+        <select id="taskTool" aria-label="道具で絞り込み"><option value="">道具: すべて</option><option value="phone">スマホで可</option><option value="pc">PCが要る</option><option value="out">外出先</option></select>
+      </div>
+      <div id="taskGroups"></div>
+
+      <div class="card">
+        <h2>プロジェクト</h2>
+        <div id="projectList"></div>
+        <details id="addProject">
+          <summary>＋ プロジェクトを追加</summary>
+          <form id="projectForm" class="grid" style="margin-top:10px">
+            <label class="full">名前<input name="name" required></label>
+            <label>領域<select name="area" class="areaSel"></select></label>
+            <label>状態<select name="status"><option value="active">進行中</option><option value="paused">保留</option></select></label>
+            <label class="full"><span><input type="checkbox" name="hasContract" id="hasContract"> 契約がある（クライアント案件）</span></label>
+            <div class="full grid contractFields" hidden>
+              <label>契約<select name="ctype"><option value="hours_per_week">週N時間</option><option value="days_per_week" selected>週N日相当</option><option value="hours_per_month">月N時間</option><option value="days_per_month">月N日相当</option></select></label>
+              <label>N<input name="amount" type="number" inputmode="decimal" step="0.25" min="0"></label>
+              <label>開始日<input name="cstart" type="date"></label>
+              <label>終了日<input name="cend" type="date"></label>
+            </div>
+            <label class="full moneyField" hidden>お金の位置づけ<select name="money"><option value="">—</option><option value="yes">収益あり</option><option value="no">収益なし</option><option value="undecided">未定</option></select></label>
+            <div class="full"><button class="primary">追加</button></div>
+          </form>
+        </details>
+      </div>
+    </section>
+
+    <!-- ===== 時間 ===== -->
+    <section class="tab" id="tab-time" hidden>
+      <div class="card">
+        <h2>あとから申告</h2>
+        <form id="entryForm" class="grid">
+          <label>日付<input type="date" name="date" required>
+            <span class="chips" data-for="date"><button type="button" data-d="0">今日</button><button type="button" data-d="1">昨日</button></span></label>
+          <label>プロジェクト<select name="project" class="projSel" required></select></label>
+          <label>時間<input name="hours" inputmode="decimal" placeholder="2 / 1:30 / 90m" autocomplete="off">
+            <span class="chips" data-for="hours"><button type="button" data-h="0.5">0.5</button><button type="button" data-h="1">1</button><button type="button" data-h="2">2</button><button type="button" data-h="4">4</button></span></label>
+          <label>開始〜終了（任意）<span class="row nowrap"><input type="time" name="start" step="900"><span>〜</span><input type="time" name="end" step="900"></span></label>
+          <label class="full">メモ<input name="memo" placeholder="何をしたか（任意）" autocomplete="off"></label>
+          <details class="full more"><summary>くわしく（タスク・誰と・ながら）</summary>
+            <div class="grid" style="margin-top:8px">
+              <label>タスク<select name="task" id="entryTask"></select></label>
+              <label>誰と<input name="with" placeholder="例: 子ども、Aさん" autocomplete="off"></label>
+              <label class="full"><span><input type="checkbox" name="while"> ながら（子どもを見ながら等）</span></label>
+            </div>
+          </details>
+          <div class="full"><button class="primary">記録する</button></div>
+        </form>
+      </div>
+
+      <div class="toolbar">
+        <div class="seg" id="periodSeg"><button data-p="day">日</button><button data-p="week">週</button><button data-p="month">月</button></div>
+        <div class="nav"><button id="prev" aria-label="前へ">◀</button><span id="plabel" class="plabel"></span><button id="next" aria-label="次へ">▶</button><button id="now">今</button></div>
+      </div>
+
+      <div class="card">
+        <h2>何に時間を使ったか <span id="periodTotal" class="h2num"></span></h2>
+        <div class="stackbar" id="areaBar"></div>
+        <ul class="legend" id="areaLegend"></ul>
+        <details><summary>プロジェクト別</summary><ul class="legend" id="projLegend"></ul></details>
+      </div>
+
+      <div class="card" id="contractCard">
+        <h2>契約との差</h2>
+        <div id="contractRows"></div>
+        <p class="muted small">青い線は「今日までの目安」（平日の経過日数で按分）。1日相当＝<span id="hpd"></span>時間。</p>
+      </div>
+
+      <div class="card">
+        <h2>記録</h2>
+        <div id="entryList"></div>
+        <div class="row" style="margin-top:10px">
+          <select id="exportProject" aria-label="書き出すプロジェクト"></select>
+          <button id="exportBtn">CSV 書き出し</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== 設定 ===== -->
+    <section class="tab" id="tab-settings" hidden>
+      <div class="card" id="setupCard">
+        <h2>データの保存先（GitHub）に接続</h2>
+        <ol class="muted small">
+          <li><a id="tokenLink" target="_blank" rel="noopener">GitHub でトークンを作る</a>。「Repository access」で <b>Only select repositories</b> → <code>kadou-kanri</code> だけを選び、「Contents」を <b>Read and write</b> にして作成。</li>
+          <li>表示されたトークン（<code>github_pat_…</code>）を貼り付けて「接続」。</li>
+          <li>スマホは、PCで接続したあと下の「別の端末用リンクをコピー」で作ったリンクを開くだけで設定できます。</li>
+        </ol>
+        <form class="grid" id="setupForm" autocomplete="off">
+          <label>GitHub ユーザー名<input name="owner" required autocapitalize="off"></label>
+          <label>データ用リポジトリ<input name="repo" required autocapitalize="off"></label>
+          <label class="full">トークン<input name="token" type="password" required autocapitalize="off" placeholder="github_pat_…（接続済みなら空欄のまま）"></label>
+          <label>ブランチ<input name="branch" autocapitalize="off"></label>
+          <div class="full" id="setupMsg"></div>
+          <div class="full"><button class="primary">接続</button></div>
+        </form>
+      </div>
+      <div class="card">
+        <h2>この端末</h2>
+        <div class="row">
+          <button type="button" id="copyLink">別の端末用リンクをコピー</button>
+          <button type="button" id="logout">接続を解除</button>
+        </div>
+        <p class="muted small">リンクにはトークンが含まれます。自分の端末以外には送らないでください。トークンはこの端末のブラウザにだけ保存されます。</p>
+      </div>
+      <div class="card">
+        <h2>iPhone のショートカット</h2>
+        <p class="small">受け箱に声で入れる・毎晩の記録を促すための設定です。</p>
+        <ol class="small">
+          <li><b>声で受け箱へ</b>：ショートカットアプリで新規作成 →「音声入力」→「URL」に <code id="shortcutUrl"></code> と入力し、末尾に「音声入力されたテキスト」を差し込む →「URLを開く」。名前を「受け箱」にすると「Hey Siri、受け箱」で使えます。アクションボタンにも割り当てられます。</li>
+          <li><b>毎晩21時の声かけ</b>：ショートカットの「オートメーション」→「時刻」21:00・毎日・「すぐに実行」→「URLを開く」に <code id="nightUrl"></code>。開くと「あとから申告」の画面になります。</li>
+        </ol>
+      </div>
+      <div class="card">
+        <h2>領域</h2>
+        <ul class="legend" id="areaSettings"></ul>
+        <p class="muted small">「日相当」の換算や起きている時間（未記録の計算用）は kadou-kanri の data/settings.json で変更できます。</p>
+      </div>
+    </section>
+  </main>
+</div>
+
+<button id="fab" aria-label="受け箱に入れる">＋</button>
+<dialog id="quick">
+  <form id="quickForm" method="dialog" class="stack">
+    <h2>受け箱に入れる</h2>
+    <textarea id="quickText" rows="3" placeholder="思いついたこと・やること"></textarea>
+    <div class="row"><button class="primary" value="ok">入れる</button><button value="cancel" formnovalidate>閉じる</button></div>
+  </form>
+</dialog>
+<div id="toast" role="status"></div>
 <script type="module" src="app.js"></script>
 </body>
 </html>

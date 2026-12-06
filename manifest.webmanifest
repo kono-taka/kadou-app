@@ -1,6 +1,6 @@
 {
-  "name": "稼働管理",
-  "short_name": "稼働管理",
+  "name": "暮らしと仕事",
+  "short_name": "暮らしと仕事",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
