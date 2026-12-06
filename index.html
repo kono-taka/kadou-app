@@ -23,29 +23,18 @@
   <main>
     <header>
       <div class="hrow"><p class="dateline" id="dateline"></p><span id="sync" class="sync"></span><button class="icon" id="refresh" aria-label="最新を読み込む">⟳</button></div>
-      <nav id="tabs">
-        <button data-tab="plan" class="on">線表</button>
-        <button data-tab="today">今日</button>
-        <button data-tab="tasks">一覧</button>
-        <button data-tab="inbox">受け箱<b class="badge" id="inboxBadge" hidden></b></button>
-        <button data-tab="time">時間</button>
-        <button data-tab="settings" class="icon" aria-label="設定">⚙</button>
-      </nav>
       <p class="alert" id="notConnected" hidden>この端末はまだデータに接続されていません。<button data-tab="settings" class="textlink">⚙ 設定で接続する</button></p>
       <h1 id="title" class="pagetitle">今日</h1>
     </header>
 
     <!-- ===== 線表 ===== -->
     <section class="tab" id="tab-plan" hidden>
-      <div class="gtop">
-        <p class="gsum" id="gSum"></p>
-        <select id="gArea" aria-label="領域で絞り込み"></select>
-        <div class="gnav" id="gnav">
-          <button id="gPrev" aria-label="前へ">‹</button><button id="gToday">今日</button><button id="gNext" aria-label="次へ">›</button>
-        </div>
+      <div class="ptitle">
+        <h2 class="headline" id="gHead"></h2>
+        <div class="gnav"><button id="gPrev" aria-label="前の週">‹</button><button id="gToday">今日</button><button id="gNext" aria-label="次の週">›</button></div>
       </div>
       <div class="gantt" id="gantt"></div>
-      <div class="gfoot"><button class="textlink" id="gAdd">＋ タスク・節目を追加</button><span class="muted small" id="gUndated"></span></div>
+      <p class="muted small" id="gUndated"></p>
     </section>
 
     <!-- ===== 今日 ===== -->
@@ -62,7 +51,7 @@
         <div class="week" id="weekStrip"></div>
       </div>
 
-      <div class="block">
+      <div class="block" hidden>
         <p class="eyebrow">やること <span id="openCount"></span></p>
         <div id="openTasks"></div>
       </div>
@@ -75,7 +64,7 @@
 
     <!-- ===== 受け箱 ===== -->
     <section class="tab" id="tab-inbox" hidden>
-      <div class="card">
+      <div class="card" hidden>
         <form id="inboxForm" class="stack">
           <textarea id="inboxText" rows="2" placeholder="思いついたこと・やること（改行で複数）" enterkeyhint="done"></textarea>
           <button class="primary">受け箱に入れる</button>
@@ -90,7 +79,7 @@
 
     <!-- ===== タスク ===== -->
     <section class="tab" id="tab-tasks" hidden>
-      <div class="card">
+      <div class="card" hidden>
         <form id="taskForm" class="grid">
           <input class="full" name="title" placeholder="タスクを追加（例: A社の月次レポート下書き）" required autocomplete="off">
           <select name="project" class="projSel"></select>
@@ -223,16 +212,37 @@
 
 <div id="voicebar">
   <div id="live" class="live" hidden></div>
-  <div class="dock">
-    <div class="dleft" id="dockLeft"></div>
-    <div class="dright">
-      <button id="dockStop" class="dstop" hidden aria-label="タイマーを止める">■ <span id="dockStopT"></span></button>
-      <button id="kbd" class="dbtn" aria-label="文字で入力">文字</button>
-      <button id="dockAdd" class="dbtn" aria-label="タスクを追加">＋</button>
-      <button id="talk" aria-label="押して話す"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span id="talkLabel">押して話す</span></button>
-    </div>
+  <div id="actPanel" class="act" hidden></div>
+  <div id="saidStrip" class="said" hidden></div>
+  <button id="talk" aria-label="押して話す"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span id="talkLabel">押して話す</span></button>
+  <div class="dlinks">
+    <button data-tab="plan" id="backPlan">線表</button>
+    <button data-tab="inbox">受け箱 <b id="inboxBadge"></b></button>
+    <button id="menuBtn">ふりかえり</button>
+    <button id="kbd">文字で入力</button>
+    <button id="dockStop" class="dstop" hidden>■ <span id="dockStopT"></span></button>
   </div>
 </div>
+
+<dialog id="menu" class="sheet">
+  <p class="eyebrow">ふりかえり・設定</p>
+  <div class="menu">
+    <button data-tab="today">今日の記録<small>今日の時間・計測・今週の日別</small></button>
+    <button data-tab="tasks">タスクとプロジェクト<small>状態ごとの一覧・日付のないタスク・プロジェクトの追加</small></button>
+    <button data-tab="time">時間<small>あとから申告・領域別の合計・契約との差・CSV</small></button>
+    <button data-tab="settings">設定<small>接続・ショートカット・領域</small></button>
+  </div>
+  <div class="row" style="margin-top:12px"><button class="primary" data-closemenu>閉じる</button></div>
+</dialog>
+
+<dialog id="newTask" class="sheet">
+  <form id="newTaskForm" class="stack">
+    <p class="eyebrow" id="newTaskHead"></p>
+    <input name="title" placeholder="タスクの名前（キーボードのマイクでも）" autocomplete="off" required>
+    <div class="row"><button class="primary">入れる</button><button type="button" data-closenew>閉じる</button></div>
+  </form>
+</dialog>
+
 <dialog id="quick">
   <form id="quickForm" method="dialog" class="stack">
     <p class="eyebrow">話すかわりに書く</p>
