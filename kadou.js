@@ -8,7 +8,16 @@ export const CONTRACT_TYPES = {
   hours_per_month: ["month", "hours", "月{n}時間"],
   days_per_month: ["month", "days", "月{n}日相当"],
 };
-export const TASK_STATUS = { next: "次にやる", scheduled: "予定", waiting: "待ち", done: "完了" };
+export const TASK_STATUS = { next: "これから", doing: "進行中", waiting: "待ち", done: "完了" };
+// 旧データの「予定(scheduled)」は「これから」として扱う
+export const statusOf = t => (t.status === "scheduled" ? "next" : t.status || "next");
+// 線表での位置: start〜due。片方だけならその日。日付なしは null。旧データの date は開始日として読む
+export function taskSpan(t) {
+  const s = t.start || t.date || "", d = t.due || "";
+  if (!s && !d) return null;
+  const a = s || d, b = d || s;
+  return a <= b ? { start: a, end: b, startOnly: !d, dueOnly: !s } : { start: b, end: b, startOnly: !d, dueOnly: !s };
+}
 export const ESTIMATES = { 5: "5分", 30: "30分", 90: "集中90分" };
 export const TOOLS = { phone: "スマホで可", pc: "PCが要る", out: "外出先" };
 export const MONEY = { yes: "収益あり", no: "収益なし", undecided: "未定" };
@@ -309,14 +318,14 @@ export function recentProjects(data, n = 5) {
 // 今日やるタスク: 予定日が今日以前の未完了 → 期限が近い「次にやる」
 export function todayTasks(data, today, limit = 5) {
   const open = (data.tasks || []).filter(t => t.status !== "done");
-  const sched = open.filter(t => t.status === "scheduled" && t.date && t.date <= today).sort((a, b) => cmp(a.date, b.date));
-  const due = open.filter(t => t.status === "next" && t.due && t.due <= addDays(today, 1)).sort((a, b) => cmp(a.due, b.due));
+  const sched = open.filter(t => (t.start || t.date) && (t.start || t.date) <= today && t.status !== "waiting").sort((a, b) => cmp(a.start || a.date, b.start || b.date));
+  const due = open.filter(t => t.status !== "waiting" && t.due && t.due <= addDays(today, 1)).sort((a, b) => cmp(a.due, b.due));
   const out = [...sched, ...due.filter(t => !sched.includes(t))];
   return out.slice(0, Math.max(limit, sched.length));
 }
 // 空き時間の長さで絞り込んだ「次にやる」
 export function nextTasks(data, minutes, tool) {
-  return (data.tasks || []).filter(t => t.status === "next" && (!minutes || !t.estimate || Number(t.estimate) <= minutes)
+  return (data.tasks || []).filter(t => ["next", "scheduled", "doing"].includes(t.status) && (!minutes || !t.estimate || Number(t.estimate) <= minutes)
     && (!tool || !t.tool || t.tool === tool))
     .sort((a, b) => cmp(a.due || "9999", b.due || "9999") || cmp(a.created || "", b.created || ""));
 }

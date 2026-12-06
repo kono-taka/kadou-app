@@ -23,7 +23,7 @@ let S = null;                       // Sync
 const D = () => (S ? S.data : emptyData());
 let renderedVersion = -1;
 const ui = {
-  tab: LS.get("tab") || "today",
+  tab: LS.get("tab") || "plan",
   free: Number(LS.get("free") || 30),
   taskStatus: "next", taskTool: "",
   period: LS.get("period") || "week", anchor: null,
@@ -74,6 +74,7 @@ async function startTimer(project, task = "") {
   const t = D().timer;
   if (t && t.project === project && (t.task || "") === task) return;
   if (t) await stopTimer({ silent: true });
+  if (task) await markDoing(task);
   await commit({ type: "timer.set", timer: { project, task, start: `${today()}T${nowTime()}`, memo: "" } }, `タイマー開始: ${pname(project)}`);
   toast(`開始: ${pname(project)}${task ? " / " + tname(task) : ""}`);
 }
@@ -111,13 +112,14 @@ function render(force = false) {
   ui.dirty = false;
   $$("#tabs button, header [data-tab]").forEach(b => b.classList.toggle("on", b.dataset.tab === ui.tab));
   $$(".tab").forEach(s => s.hidden = s.id !== "tab-" + ui.tab);
-  $("#title").textContent = { today: "今日", inbox: "受け箱", tasks: "タスク", time: "時間", settings: "設定" }[ui.tab];
+  $("#title").textContent = { plan: "線表", today: "今日", inbox: "受け箱", tasks: "一覧", time: "時間", settings: "設定" }[ui.tab];
   const n = D().inbox.length;
   $("#inboxBadge").hidden = !n; $("#inboxBadge").textContent = n;
   document.body.dataset.tab = ui.tab;
   setOptions($("#taskForm [name=project]"), projectOptions("", { blank: true }));
   setOptions($("#entryForm [name=project]"), projectOptions(""));
   setOptions($("#projectForm [name=area]"), areaOptions("client"));
+  if (ui.tab === "plan") renderPlan();
   if (ui.tab === "today") renderToday();
   if (ui.tab === "inbox") renderInbox();
   if (ui.tab === "tasks") renderTasks();
@@ -140,13 +142,14 @@ function elapsed(t) {
 function taskLi(t, { play = true, showProject = true } = {}) {
   const meta = [];
   if (t.project && showProject) meta.push(`<span class="row" style="gap:4px"><span class="dot" style="--c:${colorOf(t.project)}"></span>${esc(pname(t.project))}</span>`);
-  if (t.status === "scheduled" && t.date) meta.push(`<span class="chip${t.date < today() ? " due" : ""}">${shortDate(t.date)} 予定</span>`);
+  if ((t.start || t.date) && t.status !== "done") meta.push(`<span class="chip">${shortDate(t.start || t.date)}〜</span>`);
   if (t.due) meta.push(`<span class="chip${t.due <= today() ? " due" : ""}">期限 ${shortDate(t.due)}</span>`);
   if (t.estimate) meta.push(`<span class="chip">${K.ESTIMATES[t.estimate] || t.estimate + "分"}</span>`);
   if (t.tool) meta.push(`<span class="chip">${K.TOOLS[t.tool]}</span>`);
   if (t.status === "waiting") meta.push(`<span class="chip">待ち</span>`);
+  if (t.status === "doing") meta.push(`<span class="chip">進行中</span>`);
   return `<li class="${t.status === "done" ? "tdone" : ""}"><button class="check${t.status === "done" ? " done" : ""}" data-done="${esc(t.id)}" aria-label="完了"></button>
-    <div class="tbody" data-edittask="${esc(t.id)}"><div class="ttitle">${esc(t.title)}</div>${meta.length ? `<div class="tmeta">${meta.join("")}</div>` : ""}</div>
+    <div class="tbody" data-edittask="${esc(t.id)}"><div class="ttitle">${t.kind === "milestone" ? "◆ " : ""}${esc(t.title)}</div>${meta.length ? `<div class="tmeta">${meta.join("")}</div>` : ""}</div>
     ${play && t.project && t.status !== "done" ? `<button class="tplay" data-starttask="${esc(t.id)}" aria-label="このタスクで開始">▶</button>` : ""}</li>
     ${ui.editTask === t.id ? `<li class="editli">${taskEditForm(t)}</li>` : ""}`;
 }
@@ -212,8 +215,8 @@ function renderToday() {
   const urgent = K.todayTasks(D(), td, 99);
   const groups = [
     ["今日・期限", urgent],
-    ["次にやる", open.filter(x => x.status === "next" && !urgent.includes(x)).sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999"))],
-    ["予定", open.filter(x => x.status === "scheduled" && !urgent.includes(x)).sort((a, b) => (a.date || "").localeCompare(b.date || ""))],
+    ["進行中", open.filter(x => x.status === "doing" && !urgent.includes(x)).sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999"))],
+    ["これから", open.filter(x => K.statusOf(x) === "next" && !urgent.includes(x)).sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999"))],
     ["待ち", open.filter(x => x.status === "waiting")],
   ].filter(([, l]) => l.length);
   $("#openCount").textContent = open.length ? `${open.length}件` : "";
@@ -256,13 +259,14 @@ function renderInbox() {
 
 // ----- タスク -----
 function taskEditForm(t, fromInbox = "") {
-  const st = t.status || "next";
+  const st = K.statusOf(t);
   return `<form class="grid edit" data-taskform="${esc(t.id)}" data-frominbox="${esc(fromInbox)}">
     <label class="full">タスク<input name="title" value="${esc(t.title)}" required></label>
     <label>プロジェクト<select name="project">${projectOptions(t.project, { blank: true })}</select></label>
     <label>状態<select name="status">${Object.entries(K.TASK_STATUS).filter(([k]) => k !== "done" || t.id).map(([k, v]) => `<option value="${k}"${k === st ? " selected" : ""}>${v}</option>`).join("")}</select></label>
-    <label>予定日（予定のとき）<input type="date" name="date" value="${esc(t.date || "")}"></label>
-    <label>期限<input type="date" name="due" value="${esc(t.due || "")}"></label>
+    <label>開始日<input type="date" name="start" value="${esc(t.start || t.date || "")}"></label>
+    <label>期限（節目はこの日）<input type="date" name="due" value="${esc(t.due || "")}"></label>
+    <label>種類<select name="kind"><option value="">タスク</option><option value="milestone"${t.kind === "milestone" ? " selected" : ""}>節目（◆）</option></select></label>
     <label>長さ<select name="estimate"><option value="">—</option>${Object.entries(K.ESTIMATES).map(([k, v]) => `<option value="${k}"${String(t.estimate) === k ? " selected" : ""}>${v}</option>`).join("")}</select></label>
     <label>道具<select name="tool"><option value="">—</option>${Object.entries(K.TOOLS).map(([k, v]) => `<option value="${k}"${t.tool === k ? " selected" : ""}>${v}</option>`).join("")}</select></label>
     <label class="full">メモ<input name="note" value="${esc(t.note || "")}"></label>
@@ -272,7 +276,7 @@ function taskEditForm(t, fromInbox = "") {
 function renderTasks() {
   $$("#taskSeg button").forEach(b => b.classList.toggle("on", b.dataset.s === ui.taskStatus));
   $("#taskTool").value = ui.taskTool;
-  let ts = D().tasks.filter(t => t.status === ui.taskStatus && (!ui.taskTool || !t.tool || t.tool === ui.taskTool));
+  let ts = D().tasks.filter(t => K.statusOf(t) === ui.taskStatus && (!ui.taskTool || !t.tool || t.tool === ui.taskTool));
   if (ui.taskStatus === "done") ts = ts.sort((a, b) => (b.done_at || "").localeCompare(a.done_at || "")).slice(0, 50);
   else ts = ts.sort((a, b) => (a.date || a.due || "9999").localeCompare(b.date || b.due || "9999"));
   const groups = new Map();
@@ -412,7 +416,7 @@ async function reload() {
 // ---------- イベント ----------
 function go(tab) { ui.tab = tab; LS.set("tab", tab); ui.editTask = ui.editEntry = ui.editProject = ui.convert = null; render(true); window.scrollTo(0, 0); }
 document.addEventListener("click", async e => {
-  const b = e.target.closest("button, [data-edittask], [data-editentry], [data-editproject]");
+  const b = e.target.closest("button, [data-gtask], [data-edittask], [data-editentry], [data-editproject]");
   if (!b) return;
   const d = b.dataset;
   if (d.tab) return go(d.tab);
@@ -431,6 +435,7 @@ document.addEventListener("click", async e => {
   if (d.edittask != null && !e.target.closest("button")) { ui.editTask = ui.editTask === d.edittask ? null : d.edittask; return render(true); }
   if (d.editentry != null && !e.target.closest("button") && !e.target.closest(".edit")) { ui.editEntry = ui.editEntry === d.editentry ? null : d.editentry; return render(true); }
   if (d.editproject) { ui.editProject = ui.editProject === d.editproject ? null : d.editproject; return render(true); }
+  if (d.cancel != null && b.closest("#taskSheet")) return closeSheet();
   if (d.cancel != null) { ui.editTask = ui.editEntry = ui.editProject = ui.convert = null; return render(true); }
   if (d.convert) { ui.convert = ui.convert === d.convert ? null : d.convert; return render(true); }
   if (d.inboxEntry) {
@@ -441,7 +446,7 @@ document.addEventListener("click", async e => {
   if (d.deltask) {
     const t = D().tasks.find(x => x.id === d.deltask);
     if (!confirm(`「${t.title}」を削除しますか？`)) return;
-    ui.editTask = null; return commit({ type: "task.delete", id: d.deltask }, `タスク削除: ${t.title}`);
+    ui.editTask = null; closeSheet(); return commit({ type: "task.delete", id: d.deltask }, `タスク削除: ${t.title}`);
   }
   if (d.delentry) {
     const en = D().entries.find(x => x.id === d.delentry);
@@ -458,6 +463,12 @@ document.addEventListener("click", async e => {
   if (b.id === "now") { ui.anchor = null; return render(true); }
   if (b.id === "refresh") { toast("読み込み中…"); return reload(); }
   if (b.id === "talk") return toggleListening();
+  if (b.id === "gPrev" || b.id === "gNext") { ui.gStart = K.addDays(planRange()[0], b.id === "gPrev" ? -7 : 7); return render(true); }
+  if (b.id === "gToday") { ui.gStart = null; return render(true); }
+  if (b.id === "gAdd") return openSheet(null, {});
+  if (d.gadd != null) return openSheet(null, { project: d.gadd });
+  if (d.gfold != null) { const s = foldSet(); s.has(d.gfold) ? s.delete(d.gfold) : s.add(d.gfold); LS.set("gfold", JSON.stringify([...s])); return render(true); }
+  if (d.gtask && !gDrag.moved) return openSheet(d.gtask);
   if (b.id === "kbd") return openQuick();
   if (d.fixsaid) return openFixer(d.fixsaid);
   if (b.closest("#fixBody")) return fixerClick(b);
@@ -500,14 +511,13 @@ document.addEventListener("submit", async e => {
     }
     if (f.id === "taskForm") {
       const task = { id: K.newId(ids(D().tasks)), title: v.title.trim(), project: v.project, status: v.status, created: today() };
-      if (v.status === "scheduled") task.date = today();
       await commit({ type: "task.add", task }, `タスク追加: ${task.title}`);
-      f.title.value = ""; toast(v.status === "scheduled" ? "今日の予定に追加しました（日付は編集で変更）" : "追加しました");
+      f.title.value = ""; toast("追加しました（日付は編集で）");
       return;
     }
     if (f.dataset.taskform != null) {
-      const patch = { title: v.title.trim(), project: v.project, status: v.status, date: v.date, due: v.due, estimate: v.estimate ? Number(v.estimate) : "", tool: v.tool, note: v.note.trim() };
-      if (patch.status === "scheduled" && !patch.date) patch.date = today();
+      const patch = { title: v.title.trim(), project: v.project, status: v.status, kind: v.kind || "", start: v.kind === "milestone" ? "" : v.start, date: "", due: v.kind === "milestone" ? (v.due || v.start) : v.due, estimate: v.estimate ? Number(v.estimate) : "", tool: v.tool, note: v.note.trim() };
+      closeSheet();
       if (!patch.title) throw new Error("タスク名を入れてください");
       if (f.dataset.taskform) {
         const t = D().tasks.find(x => x.id === f.dataset.taskform);
@@ -531,6 +541,7 @@ document.addEventListener("submit", async e => {
       const fields = { date: v.date, project: v.project, hours, start: v.start || "", end: v.end || "", memo: (v.memo || "").trim(), with: (v.with || "").trim(), while: !!v.while };
       if (f.id === "entryForm") {
         const entry = { id: K.newId(ids(D().entries)), task: v.task || "", source: "manual", ...fields };
+        if (entry.task) await markDoing(entry.task);
         await commit({ type: "entry.add", entry }, `稼働記録: ${entry.date} ${pname(entry.project)} ${K.fmtNum(hours)}h`);
         if (f.dataset.frominbox) { await commit({ type: "inbox.delete", id: f.dataset.frominbox }, "受け箱を整理（時間の記録へ）"); delete f.dataset.frominbox; }
         ["hours", "start", "end", "memo", "with"].forEach(k => f[k].value = ""); f.while.checked = false; f.task.value = "";
@@ -619,14 +630,14 @@ document.addEventListener("focusout", () => setTimeout(() => { if (ui.dirty && !
 const said = { list: (() => { try { return JSON.parse(LS.get("said") || "[]"); } catch (e) { return []; } })() };
 const saveSaid = () => LS.set("said", JSON.stringify(said.list.slice(0, 30)));
 const WDC = d => "月火水木金土日"[K.weekday(d)];
-const KIND_LABEL = { task: "タスク", entry: "記録", inbox: "受け箱", timer: "計測", none: "—" };
+const KIND_LABEL = { move: "日程", task: "タスク", entry: "記録", inbox: "受け箱", timer: "計測", none: "—" };
 
 function renderSaid() {
   const td = today();
   const items = said.list.filter(x => x.at.slice(0, 10) >= K.addDays(td, -1)).slice(0, 6);
   $("#saidList").innerHTML = items.length ? items.map(x => `<li class="${x.gone ? "gone" : ""}"><p class="q">「${esc(x.text)}」</p>
     <div class="r"><span class="what"><span class="kind">${KIND_LABEL[x.kind] || ""}</span>${esc(x.what || "")}${x.gone ? "（取り消し）" : ""}</span>
-    ${x.gone || x.kind === "none" ? "" : `<button class="fix" data-fixsaid="${esc(x.id)}">直す</button>`}</div></li>`).join("")
+    ${x.gone || x.kind === "none" || x.kind === "move" ? "" : `<button class="fix" data-fixsaid="${esc(x.id)}">直す</button>`}</div></li>`).join("")
     : `<li class="empty">話した内容がここに並びます。違っていたら「直す」か、続けて「それB社じゃなくてC社」と話せば直せます。</li>`;
 }
 
@@ -670,6 +681,14 @@ async function perform(item, r) {
     }
     r = { ...r, kind: "inbox", note: `${h(r.hours)}h・どのプロジェクトか分からないので受け箱へ` };
   }
+  if (r.kind === "task.move") {
+    const t = D().tasks.find(x => x.id === r.id);
+    const patch = { due: r.due };
+    if ((t.start || t.date) && (t.start || t.date) > r.due) { patch.start = r.due; patch.date = ""; }
+    await commit({ type: "task.update", id: t.id, patch }, `日程変更: ${t.title}（声）`);
+    Object.assign(item, { kind: "move", ref: { type: "move", id: t.id, prev: { start: t.start || "", date: t.date || "", due: t.due || "" } }, what: `${t.title} → ${shortDate(r.due)} ${WDC(r.due)}` });
+    return;
+  }
   if (r.kind === "task") {
     const pid = await resolveProject(r);
     const task = { id: K.newId(ids(D().tasks)), title: r.title || item.text, project: pid, status: "next", due: r.due || "", created: today() };
@@ -687,6 +706,7 @@ async function undoRef(item) {
   if (!ref) return;
   if (ref.type === "entry" && D().entries.some(e => e.id === ref.id)) await commit({ type: "entry.delete", id: ref.id, date: ref.date }, "声の記録を取り消し");
   if (ref.type === "task" && D().tasks.some(t => t.id === ref.id)) await commit({ type: "task.delete", id: ref.id }, "声のタスクを取り消し");
+  if (ref.type === "move" && D().tasks.some(t => t.id === ref.id)) await commit({ type: "task.update", id: ref.id, patch: ref.prev }, "日程変更を取り消し");
   if (ref.type === "inbox" && D().inbox.some(t => t.id === ref.id)) await commit({ type: "inbox.delete", id: ref.id }, "声の受け箱を取り消し");
   if (ref.type === "timer" && D().timer && D().timer.start === ref.start) await commit({ type: "timer.set", timer: null }, "タイマーを取り消し");
 }
@@ -866,3 +886,152 @@ setInterval(() => { const t = D().timer, el = $("#tel"); if (t && el) { el.textC
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && S) reload(); });
 window.addEventListener("online", () => S && S.flush().then(() => render()).catch(() => {}));
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+
+// ---------- 線表（ガントチャート） ----------
+const isWide = () => matchMedia("(min-width: 760px)").matches;
+const foldSet = () => { try { return new Set(JSON.parse(LS.get("gfold") || "[]")); } catch (e) { return new Set(); } };
+const OVERDUE = t => t.status !== "done" && t.due && t.due < today();
+function planRange() {
+  const td = today(), n = isWide() ? 35 : 14;
+  const start = ui.gStart || (isWide() ? K.periodRange("week", td)[0] : K.addDays(td, -3));
+  return [start, K.addDays(start, n - 1), n];
+}
+const dayIndex = (start, d) => Math.round((Date.parse(d) - Date.parse(start)) / 864e5);
+async function markDoing(id) {
+  const t = D().tasks.find(x => x.id === id);
+  if (t && K.statusOf(t) === "next") await commit({ type: "task.update", id, patch: { status: "doing" } }, `進行中: ${t.title}`);
+}
+function weekHours(pid) {
+  const [s, e] = K.periodRange("week", today());
+  return D().entries.filter(x => x.project === pid && x.date >= s && x.date <= e).reduce((a, x) => a + Number(x.hours || 0), 0);
+}
+function renderPlan() {
+  const td = today(), [start, end, n] = planRange();
+  S?.ensureMonths(K.monthsBetween(start, end)).catch(() => {});
+  const pct = i => (i / n * 100).toFixed(3) + "%";
+  const areaSel = $("#gArea");
+  setOptions(areaSel, `<option value="">すべての領域</option>` + D().areas.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join(""));
+  areaSel.value = ui.gArea || "";
+  const P = pmap(), fold = foldSet();
+  const visible = t => {
+    const sp = K.taskSpan(t);
+    if (!sp) return false;
+    if (t.status === "done") return sp.end >= start && sp.start <= end;
+    return true;   // 未完了は範囲外でも端に矢印で出す
+  };
+  const tasks = D().tasks.filter(visible).filter(t => !ui.gArea || P[t.project]?.area === ui.gArea);
+  // まとめの数字
+  const nextWeek = K.periodRange("week", K.addDays(td, 7));
+  const doing = D().tasks.filter(t => t.status === "doing").length;
+  const late = D().tasks.filter(OVERDUE).length;
+  const ms = D().tasks.filter(t => t.kind === "milestone" && t.status !== "done" && t.due >= nextWeek[0] && t.due <= nextWeek[1]).length;
+  $("#gSum").innerHTML = `<span>進行中 <b>${doing}</b></span><span class="${late ? "late" : ""}">期限を過ぎた <b>${late}</b></span><span>来週の節目 <b>${ms}</b></span>`;
+  const undated = D().tasks.filter(t => t.status !== "done" && !K.taskSpan(t)).length;
+  $("#gUndated").textContent = undated ? `日付のないタスク ${undated}件は「一覧」に` : "";
+
+  // 見出し（日付）
+  const days = Array.from({ length: n }, (_, i) => K.addDays(start, i));
+  const head = days.map((d, i) => {
+    const wd = K.weekday(d), first = i === 0 || d.slice(8) === "01";
+    return `<span class="gd${wd >= 5 ? " we" : ""}${d === td ? " td" : ""}" style="left:${pct(i)};width:${pct(1)}">${first ? `<em>${Number(d.slice(5, 7))}月</em>` : ""}<b>${Number(d.slice(8))}</b><i>${"月火水木金土日"[wd]}</i></span>`;
+  }).join("");
+  const bg = days.map((d, i) => K.weekday(d) >= 5 ? `<span class="we" style="left:${pct(i)};width:${pct(1)}"></span>` : "").join("")
+    + (td >= start && td <= end ? `<span class="todayline" style="left:${pct(dayIndex(start, td) + 0.5)}"></span>` : "");
+
+  // 記録のあった日
+  const recDays = new Map();
+  for (const e of D().entries) if (e.task && e.date >= start && e.date <= end) { if (!recDays.has(e.task)) recDays.set(e.task, new Set()); recDays.get(e.task).add(e.date); }
+
+  const bar = t => {
+    const sp = K.taskSpan(t);
+    const a = dayIndex(start, sp.start), b = dayIndex(start, sp.end);
+    const st = OVERDUE(t) ? "late" : t.status === "done" ? "done" : K.statusOf(t);
+    const dots = [...(recDays.get(t.id) || [])].map(d => `<i class="rd" style="left:${pct(dayIndex(start, d) + 0.5)}"></i>`).join("");
+    if (b < 0) return `<span class="edge l ${st}" data-gtask="${esc(t.id)}">‹ ${shortDate(sp.end)}</span>${dots}`;
+    if (a >= n) return `<span class="edge r ${st}" data-gtask="${esc(t.id)}">${shortDate(sp.start)} ›</span>${dots}`;
+    if (t.kind === "milestone") return `<span class="ms ${st}" data-gtask="${esc(t.id)}" data-gd="${esc(sp.end)}" style="left:${pct(b + 0.5)}"></span>${dots}`;
+    if (sp.dueOnly || sp.startOnly) return `<span class="mark ${st}${sp.startOnly ? " so" : ""}" data-gtask="${esc(t.id)}" data-gs="${esc(sp.start)}" data-ge="${esc(sp.end)}" style="left:${pct(a + 0.5)}"></span>${dots}`;
+    const ca = Math.max(a, 0), cb = Math.min(b, n - 1);
+    return `<span class="bar ${st}${a < 0 ? " cl" : ""}${b >= n ? " cr" : ""}" data-gtask="${esc(t.id)}" data-gs="${esc(sp.start)}" data-ge="${esc(sp.end)}" style="left:${pct(ca)};width:${pct(cb - ca + 1)}"><i class="hdl"></i></span>${dots}`;
+  };
+  const row = t => `<div class="grow trow${t.status === "done" ? " tdone" : ""}${OVERDUE(t) ? " late" : ""}">
+    <button class="glab" data-gtask="${esc(t.id)}"><span>${t.kind === "milestone" ? "◆ " : ""}${esc(t.title)}</span></button>
+    <div class="gtrack">${bar(t)}</div></div>`;
+
+  // プロジェクトごと
+  const groups = new Map();
+  for (const t of tasks) { const k = t.project && P[t.project] ? t.project : ""; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(t); }
+  for (const p of D().projects) if (p.contract && p.status === "active" && !groups.has(p.id) && (!ui.gArea || p.area === ui.gArea)) groups.set(p.id, []);
+  const aidx = id => D().areas.findIndex(a => a.id === P[id]?.area);
+  const order = [...groups.keys()].sort((a, b) => (a === "") - (b === "") || aidx(a) - aidx(b) || pname(a).localeCompare(pname(b), "ja"));
+  const body = order.map(pid => {
+    const list = groups.get(pid).sort((x, y) => K.taskSpan(x).start.localeCompare(K.taskSpan(y).start) || K.taskSpan(x).end.localeCompare(K.taskSpan(y).end));
+    const p = P[pid], key = pid || "_none", folded = fold.has(key);
+    const spans = list.map(K.taskSpan);
+    let line = "";
+    if (spans.length) {
+      const a = Math.max(0, dayIndex(start, spans.reduce((m, s) => s.start < m ? s.start : m, spans[0].start)));
+      const b = Math.min(n - 1, dayIndex(start, spans.reduce((m, s) => s.end > m ? s.end : m, spans[0].end)));
+      if (b >= a) line = `<span class="pline" style="left:${pct(a)};width:${pct(b - a + 1)}"></span>`;
+    }
+    const meta = p?.contract ? `今週 ${f1(weekHours(pid))}/${f1(weekContract(p))}h` : `${list.filter(t => t.status !== "done").length}件`;
+    return `<div class="grow prow"><div class="glab plab"><button class="fold" data-gfold="${esc(key)}" aria-label="折りたたむ">${folded ? "▸" : "▾"}</button>
+      <span class="pt"><span class="pn">${esc(pid ? pname(pid) : "プロジェクトなし")}</span><span class="pm">${meta}</span></span>
+      <button class="padd" data-gadd="${esc(pid)}" aria-label="このプロジェクトにタスクを追加">＋</button></div><div class="gtrack">${line}</div></div>`
+      + (folded ? "" : list.map(row).join(""));
+  }).join("");
+  $("#gantt").innerHTML = `<div class="gbg">${bg}</div><div class="grow ghead"><div class="glab"></div><div class="gtrack">${head}</div></div>`
+    + (body || `<p class="gempty">日付のあるタスクがまだありません。「〇〇する、金曜まで」と話すか「＋」で追加すると、ここに帯で並びます。</p>`);
+}
+function weekContract(p) {
+  const r = K.contractReport(D(), "week", today(), today()).rows.find(x => x.project === p.id);
+  return r ? r.planned : 0;
+}
+// タスクのシート
+function openSheet(id, preset = {}) {
+  const t = id ? D().tasks.find(x => x.id === id) : { id: "", title: "", status: "next", start: today(), ...preset };
+  if (!t) return;
+  $("#taskSheetBody").innerHTML = `<p class="eyebrow">${id ? "タスクを直す" : "タスク・節目を追加"}</p>${taskEditForm(t)}`;
+  $("#taskSheet").showModal();
+}
+function closeSheet() { const d = $("#taskSheet"); if (d.open) d.close(); }
+$("#gArea").addEventListener("change", e => { ui.gArea = e.target.value; render(true); });
+
+// PC: バーをドラッグして日程を動かす（右端は期限だけ）
+const gDrag = { moved: false };
+$("#gantt").addEventListener("pointerdown", e => {
+  const el = e.target.closest(".bar, .mark, .ms");
+  if (!el || e.pointerType === "touch") return;
+  const track = el.parentElement.getBoundingClientRect(), [, , n] = planRange();
+  const t = D().tasks.find(x => x.id === el.dataset.gtask);
+  Object.assign(gDrag, { el, t, x0: e.clientX, dw: track.width / n, mode: e.target.classList.contains("hdl") ? "end" : "move", days: 0, moved: false });
+  el.setPointerCapture(e.pointerId);
+});
+$("#gantt").addEventListener("pointermove", e => {
+  if (!gDrag.el) return;
+  const days = Math.round((e.clientX - gDrag.x0) / gDrag.dw);
+  if (Math.abs(e.clientX - gDrag.x0) > 4) gDrag.moved = true;
+  if (days === gDrag.days) return;
+  gDrag.days = days;
+  const px = days * gDrag.dw;
+  if (gDrag.mode === "move") gDrag.el.style.transform = `translateX(${px}px)`;
+  else gDrag.el.style.width = `calc(${gDrag.el.style.width.replace(/^calc\((.*) \+ .*\)$/, "$1")} + ${px}px)`;
+});
+$("#gantt").addEventListener("pointerup", async () => {
+  const { el, t, days, mode } = gDrag;
+  gDrag.el = null;
+  setTimeout(() => { gDrag.moved = false; }, 0);
+  if (!el || !days || !t) return;
+  const patch = {};
+  if (mode === "move") {
+    if (t.start || t.date) patch.start = K.addDays(t.start || t.date, days);
+    if (t.due) patch.due = K.addDays(t.due, days);
+    if (t.date) patch.date = "";
+  } else {
+    const sp = K.taskSpan(t), nd = K.addDays(sp.end, days);
+    if (nd < sp.start) return render(true);
+    patch.due = nd;
+  }
+  await commit({ type: "task.update", id: t.id, patch }, `日程変更: ${t.title}`);
+  toast(`${t.title}: ${patch.start ? shortDate(patch.start) + "〜" : ""}${patch.due ? shortDate(patch.due) : ""}`);
+});

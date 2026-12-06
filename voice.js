@@ -165,6 +165,16 @@ export function interpret(text, data, { today, now = "12:00", last = null } = {}
     if (/受け箱|うけばこ|メモ|めも/.test(to)) return { kind: "fix", to: "inbox" };
   }
 
+  // 日程の変更: 「見積もりを来週水曜に」「請求書は12/10に変更」
+  const mv = n.match(/^(.+?)(?:を|は)(.+?)(?:に|へ)(?:変更|へんこう|ずらす|ずらして|延期|えんき|移動|して|する|変えて|かえて|動かして)?(?:して|します|ください)?$/);
+  if (mv) {
+    const due = findDue(mv[2], today);
+    const key = mv[1].replace(/^(それ|あの|例の)/, "");
+    const open = (data.tasks || []).filter(t => t.status !== "done");
+    const hit = key.length >= 2 && open.find(t => norm(t.title).includes(key)) || open.find(t => key.includes(norm(t.title)));
+    if (due && hit) return { kind: "task.move", id: hit.id, due: due.date };
+  }
+
   const proj = findProject(raw, data);
   const dur = findDuration(raw, hpd);
 

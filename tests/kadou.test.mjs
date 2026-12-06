@@ -102,7 +102,10 @@ test("today / next tasks / recent projects", () => {
     { id: "5", title: "未来", status: "scheduled", date: "2026-12-20" },
   ];
   assert.deepEqual(K.todayTasks(d, "2026-12-07").map(t => t.id), ["1", "2"]);
-  assert.deepEqual(K.nextTasks(d, 30).map(t => t.id), ["2", "3"]);
+  assert.deepEqual(K.nextTasks(d, 30).map(t => t.id), ["2", "1", "3", "5"]);
+  assert.deepEqual(K.taskSpan({ due: "2026-12-08" }), { start: "2026-12-08", end: "2026-12-08", startOnly: false, dueOnly: true });
+  assert.deepEqual(K.taskSpan({ start: "2026-12-09", due: "2026-12-08" }).start, "2026-12-08");
+  assert.equal(K.taskSpan({}), null);
   d.entries = [E("1", "2026-12-01", "b", 1), E("2", "2026-12-05", "old", 1)];
   assert.deepEqual(K.recentProjects(d).map(p => p.id), ["b", "a"]);
 });

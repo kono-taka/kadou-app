@@ -69,6 +69,12 @@ test("interpret", () => {
   assert.equal(I("牛乳").kind, "inbox");
 });
 
+test("move a task", () => {
+  const d = { ...data, tasks: [{ id: "t1", title: "B社に見積もり返す", status: "next", due: "2026-12-11" }] };
+  assert.deepEqual(interpret("見積もりを来週水曜に", d, { today: T }), { kind: "task.move", id: "t1", due: "2026-12-16" });
+  assert.equal(interpret("見積もりを来週水曜に", data, { today: T }).kind !== "task.move", true);
+});
+
 test("fixes need a last item", () => {
   const last = { kind: "entry" };
   assert.deepEqual(interpret("それB社じゃなくてC社", data, { today: T, last }), { kind: "fix", patch: { project: "c", area: undefined } });

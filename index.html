@@ -24,17 +24,31 @@
     <header>
       <p class="dateline" id="dateline"></p>
       <nav id="tabs">
-        <button data-tab="today" class="on">今日</button>
-        <button data-tab="tasks">タスク</button>
-        <button data-tab="time">時間</button>
+        <button data-tab="plan" class="on">線表</button>
+        <button data-tab="today">今日</button>
+        <button data-tab="tasks">一覧</button>
         <button data-tab="inbox">受け箱<b class="badge" id="inboxBadge" hidden></b></button>
-        <button data-tab="settings">設定</button>
+        <button data-tab="time">時間</button>
+        <button data-tab="settings" class="icon" aria-label="設定">⚙</button>
         <span class="spacer"></span>
         <span id="sync" class="sync"></span>
         <button class="icon" id="refresh" aria-label="最新を読み込む">⟳</button>
       </nav>
       <h1 id="title" class="pagetitle">今日</h1>
     </header>
+
+    <!-- ===== 線表 ===== -->
+    <section class="tab" id="tab-plan" hidden>
+      <div class="gtop">
+        <p class="gsum" id="gSum"></p>
+        <div class="gnav">
+          <select id="gArea" aria-label="領域で絞り込み"></select>
+          <button id="gPrev" aria-label="前へ">‹</button><button id="gToday">今日</button><button id="gNext" aria-label="次へ">›</button>
+        </div>
+      </div>
+      <div class="gantt" id="gantt"></div>
+      <div class="gfoot"><button class="textlink" id="gAdd">＋ タスク・節目を追加</button><span class="muted small" id="gUndated"></span></div>
+    </section>
 
     <!-- ===== 今日 ===== -->
     <section class="tab" id="tab-today">
@@ -82,12 +96,12 @@
         <form id="taskForm" class="grid">
           <input class="full" name="title" placeholder="タスクを追加（例: A社の月次レポート下書き）" required autocomplete="off">
           <select name="project" class="projSel"></select>
-          <select name="status"><option value="next">次にやる</option><option value="scheduled">予定（日付）</option><option value="waiting">待ち</option></select>
+          <select name="status"><option value="next">これから</option><option value="doing">進行中</option><option value="waiting">待ち</option></select>
           <button class="primary full">追加</button>
         </form>
       </div>
       <div class="toolbar">
-        <div class="seg" id="taskSeg"><button data-s="next">次にやる</button><button data-s="scheduled">予定</button><button data-s="waiting">待ち</button><button data-s="done">完了</button></div>
+        <div class="seg" id="taskSeg"><button data-s="next">これから</button><button data-s="doing">進行中</button><button data-s="waiting">待ち</button><button data-s="done">完了</button></div>
         <select id="taskTool" aria-label="道具で絞り込み"><option value="">道具: すべて</option><option value="phone">スマホで可</option><option value="pc">PCが要る</option><option value="out">外出先</option></select>
       </div>
       <div id="taskGroups"></div>
@@ -222,6 +236,7 @@
     <div class="row"><button class="primary" value="ok">入れる</button><button value="cancel" formnovalidate>閉じる</button></div>
   </form>
 </dialog>
+<dialog id="taskSheet" class="sheet"><div id="taskSheetBody"></div></dialog>
 <dialog id="fixer"><div id="fixBody"></div></dialog>
 <div id="toast" role="status"></div>
 <script type="module" src="app.js"></script>
