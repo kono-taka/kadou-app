@@ -200,9 +200,13 @@ export function interpret(text, data, { today, now = "12:00", last = null } = {}
 
   // タスク: 期限があるか、やることの言い回し
   const due = findDue(raw, today);
-  if ((due && !due.soft) || ((TASK_HINTS.test(n) || TASK_HINTS.test(raw)) && !DONE_HINTS.test(raw))) {
+  // 長い話（40字以上で期限なし）はやることではなく考えごととして扱う
+  const rambling = raw.length >= 40 && !(due && !due.soft);
+  if (!rambling && ((due && !due.soft) || ((TASK_HINTS.test(n) || TASK_HINTS.test(raw)) && !DONE_HINTS.test(raw)))) {
     return { kind: "task", project: proj?.project || "", area: proj?.area, title: taskTitle(raw), due: due?.date || "", title_raw: raw };
   }
+  // どれでもない話: まとまった文は考えごととしてメモに、短いことばは受け箱に
+  if (raw.length >= 25 || /[。！？!?]/.test(raw.slice(0, -1))) return { kind: "journal", type: "note", text: raw, date: today };
   return { kind: "inbox", project: proj?.project || "", area: proj?.area, title: raw };
 }
 

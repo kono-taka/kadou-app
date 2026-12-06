@@ -1,5 +1,5 @@
 // オフラインでも画面を開けるようにする（データは GitHub から読むので対象外）
-const CACHE = "kadou-v9";
+const CACHE = "kadou-v11";
 const SHELL = ["./", "index.html", "style.css", "app.js", "kadou.js", "store.js", "voice.js", "manifest.webmanifest", "icon.svg", "icon-180.png", "icon-192.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => {

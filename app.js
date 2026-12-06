@@ -137,7 +137,7 @@ matchMedia("(min-width: 760px)").addEventListener("change", () => render(true));
 // 下のバーの実際の高さぶん、本文の下に余白をとる（ボタンが隠れないように）
 new ResizeObserver(() => document.documentElement.style.setProperty("--barh", $("#voicebar").offsetHeight + "px")).observe($("#voicebar"));
 function updateDock() {
-  for (const el of [$("#talk"), $("#kbd"), $("#actPanel"), $("#saidStrip")]) el.classList.toggle("off", !S);   // 未接続のあいだは話すボタンを出さない
+  for (const el of [$("#talk"), $("#kbd"), $("#noteBtn"), $("#actPanel"), $("#saidStrip")]) el.classList.toggle("off", !S);   // 未接続のあいだは話すボタンを出さない
   const t = D().timer, b = $("#dockStop");
   b.hidden = !t;
   if (t) $("#dockStopT").textContent = `止める ${elapsed(t).text}`;
@@ -459,6 +459,7 @@ document.addEventListener("click", async e => {
     const it = D().inbox.find(x => x.id === d.inboxEntry);
     go("time"); const f = $("#entryForm"); f.memo.value = it.text; f.dataset.frominbox = it.id; f.hours.focus(); return;
   }
+  if (b.id === "journalCopy") return copyJournal();
   if (b.closest("#journalSeg")) { ui.jType = d.j || ""; return renderJournal(); }
   if (d.deljournal) { if (!confirm("この日記を削除しますか？")) return; return commit({ type: "journal.delete", id: d.deljournal }, "日記を削除"); }
   if (d.delinbox) { const it = D().inbox.find(x => x.id === d.delinbox); return commit({ type: "inbox.delete", id: d.delinbox }, `受け箱から削除: ${it.text.slice(0, 30)}`); }
@@ -496,6 +497,7 @@ document.addEventListener("click", async e => {
   if (d.gfold != null) { const s = foldSet(); s.has(d.gfold) ? s.delete(d.gfold) : s.add(d.gfold); LS.set("gfold", JSON.stringify([...s])); return render(true); }
   if (d.gtask && !gDrag.moved) return openSheet(d.gtask);
   if (b.id === "kbd") return openQuick();
+  if (b.id === "noteBtn") return toggleListening(true);
   if (d.fixsaid) return openFixer(d.fixsaid);
   if (b.closest("#fixBody")) return fixerClick(b);
   if (b.id === "exportBtn") {
@@ -632,7 +634,7 @@ document.addEventListener("submit", async e => {
 });
 
 // 受け箱のすばやい入力（＋ボタン、PC では N キー）
-function openQuick() { const dlg = $("#quick"); $("#quickText").value = LS.get("draft.quick") || ""; dlg.showModal(); setTimeout(() => $("#quickText").focus(), 50); }
+function openQuick(prefill = "") { const dlg = $("#quick"); $("#quickText").value = prefill || LS.get("draft.quick") || ""; dlg.showModal(); setTimeout(() => $("#quickText").focus(), 50); }
 $("#quick").addEventListener("close", async () => {
   if ($("#quick").returnValue !== "ok") return;
   const whole = $("#quickText").value.trim();
@@ -665,14 +667,26 @@ document.addEventListener("focusout", () => setTimeout(() => { if (ui.dirty && !
 const said = { list: (() => { try { return JSON.parse(LS.get("said") || "[]"); } catch (e) { return []; } })() };
 const saveSaid = () => LS.set("said", JSON.stringify(said.list.slice(0, 30)));
 const WDC = d => "月火水木金土日"[K.weekday(d)];
-const KIND_LABEL = { journal: "日記", move: "日程", task: "タスク", entry: "記録", inbox: "受け箱", timer: "計測", none: "—" };
+const KIND_LABEL = { journal: "日記・メモ", move: "日程", task: "タスク", entry: "記録", inbox: "受け箱", timer: "計測", none: "—" };
 
-function renderJournal() {
+function journalFiltered() {
   const q = ($("#journalQ").value || "").trim().toLowerCase(), f = ui.jType || "";
+  return (D().journal || []).filter(x => (!f || (x.type || "diary") === f) && (!q || x.text.toLowerCase().includes(q)))
+    .sort((a, b) => (b.date + (b.time || "")).localeCompare(a.date + (a.time || "")));
+}
+async function copyJournal() {
+  const list = journalFiltered().reverse();
+  if (!list.length) { toast("コピーするものがありません"); return; }
+  let last = "";
+  const md = list.map(x => { const hd = x.date !== last ? `\n## ${x.date}\n` : ""; last = x.date; return `${hd}- [${x.type === "note" ? "メモ" : "日記"} ${x.time || ""}] ${x.text.replace(/\n/g, "\n  ")}`; }).join("\n").trim();
+  try { await navigator.clipboard.writeText(md); toast(`${list.length}件をコピーしました`); }
+  catch (e) { prompt("コピーしてください", md); }
+}
+function renderJournal() {
+  const f = ui.jType || "";
   $$("#journalSeg button").forEach(b => b.classList.toggle("on", (b.dataset.j || "") === f));
   const all = D().journal || [];
-  const list = all.filter(x => (!f || (x.type || "diary") === f) && (!q || x.text.toLowerCase().includes(q)))
-    .sort((a, b) => (b.date + (b.time || "")).localeCompare(a.date + (a.time || ""))).slice(0, 200);
+  const list = journalFiltered().slice(0, 200);
   let last = "";
   $("#journalList").innerHTML = list.length ? list.map(x => {
     const head = x.date !== last ? `<li class="jd">${x.date === today() ? "今日" : `${Number(x.date.slice(0, 4)) !== new Date().getFullYear() ? x.date.slice(0, 4) + "/" : ""}${shortDate(x.date)}（${WDC(x.date)}）`}</li>` : ""; last = x.date;
@@ -684,7 +698,7 @@ function renderSaid() {
   const items = said.list.filter(x => x.at.slice(0, 10) >= K.addDays(td, -1)).slice(0, 6);
   $("#saidList").innerHTML = items.length ? items.map(x => `<li class="${x.gone ? "gone" : ""}"><p class="q">「${esc(x.text)}」</p>
     <div class="r"><span class="what"><span class="kind">${KIND_LABEL[x.kind] || ""}</span>${esc(x.what || "")}${x.gone ? "（取り消し）" : ""}</span>
-    ${x.gone || ["none", "move", "journal"].includes(x.kind) ? "" : `<button class="fix" data-fixsaid="${esc(x.id)}">直す</button>`}</div></li>`).join("")
+    ${x.gone || ["none", "move"].includes(x.kind) ? "" : `<button class="fix" data-fixsaid="${esc(x.id)}">直す</button>`}</div></li>`).join("")
     : `<li class="empty">話した内容がここに並びます。違っていたら「直す」か、続けて「それB社じゃなくてC社」と話せば直せます。</li>`;
 }
 
@@ -771,6 +785,7 @@ async function convertSaid(item, to, patch = {}) {
   const base = item.parsed || {};
   const r = { ...base, ...patch, kind: to };
   if (to === "task" && !r.title) r.title = item.text;
+  if (to === "journal") { r.text = item.text; r.type = base.type || "note"; r.date = item.at.slice(0, 10); }
   if (to === "entry") { r.hours = r.hours || 1; r.date = r.date || item.at.slice(0, 10); r.memo = r.memo ?? item.text; }
   await undoRef(item);
   await perform(item, r);
@@ -811,12 +826,12 @@ async function patchSaid(item, patch) {
   saveSaid(); render(true);
 }
 
-async function handleSpeech(text) {
+async function handleSpeech(text, { note = false } = {}) {
   text = String(text || "").trim();
   if (!text) return;
   if (!S) { toast("先に設定で GitHub に接続してください"); return; }
   const last = said.list.find(x => !x.gone && x.kind !== "none") || null;
-  const r = V.interpret(text, D(), { today: today(), now: nowTime(), last });
+  const r = note ? { kind: "journal", type: "note", text, date: today() } : V.interpret(text, D(), { today: today(), now: nowTime(), last });
   if (!r) return;
   if (r.kind === "undo") { if (last) await undoSaid(last); else toast("取り消すものがありません"); return; }
   if (r.kind === "fix") {
@@ -842,7 +857,7 @@ function renderFixer() {
   const curProject = cur?.project || (x.ref?.type === "timer" ? D().timer?.project : "") || x.parsed?.project || "";
   const projs = K.recentProjects(D(), 8);
   if (curProject && !projs.some(p => p.id === curProject) && pmap()[curProject]) projs.unshift(pmap()[curProject]);
-  const kindBtns = ["task", "entry", "inbox"].map(k => `<button data-fk="${k}" class="${x.kind === k ? "on" : ""}">${KIND_LABEL[k]}</button>`).join("");
+  const kindBtns = ["task", "entry", "journal", "inbox"].map(k => `<button data-fk="${k}" class="${x.kind === k ? "on" : ""}">${KIND_LABEL[k]}</button>`).join("");
   let extra = "";
   if (x.kind === "entry" && cur) {
     extra = `<div class="fixsec"><p class="eyebrow">時間</p><div class="chips">${[0.25, 0.5, 1, 1.5, 2, 3, 4, 8].map(v => `<button data-fh="${v}" class="${cur.hours === v ? "on" : ""}">${h(v)}h</button>`).join("")}</div></div>
@@ -855,7 +870,7 @@ function renderFixer() {
   }
   $("#fixBody").innerHTML = `<p class="fixq">「${esc(x.text)}」</p>
     <div class="fixsec"><p class="eyebrow">種類</p><div class="chips">${kindBtns}</div></div>
-    ${x.kind !== "inbox" || x.parsed?.hours ? `<div class="fixsec"><p class="eyebrow">プロジェクト</p><div class="chips">${projs.map(p => `<button data-fp="${esc(p.id)}" class="${p.id === curProject ? "on" : ""}">${esc(p.name)}</button>`).join("")}
+    ${(x.kind !== "inbox" || x.parsed?.hours) && x.kind !== "journal" ? `<div class="fixsec"><p class="eyebrow">プロジェクト</p><div class="chips">${projs.map(p => `<button data-fp="${esc(p.id)}" class="${p.id === curProject ? "on" : ""}">${esc(p.name)}</button>`).join("")}
       ${D().areas.filter(a => !D().projects.some(p => p.area === a.id)).slice(0, 6).map(a => `<button data-fa="${a.id}">${esc(a.name)}</button>`).join("")}</div></div>` : ""}
     ${extra}
     <div class="row" style="margin-top:16px"><button class="primary" data-fclose>閉じる</button><button data-fundo style="margin-left:auto">取り消す</button></div>`;
@@ -875,36 +890,51 @@ async function fixerClick(b) {
 
 // 音声認識（Web Speech API）。使えない環境では文字入力（キーボードのマイク）に切り替える
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-let rec = null, finalText = "", liveTimer = null;
+let rec = null, finalText = "", liveTimer = null, noteMode = false, noteStop = false, noteText = "";
 function showLive(text) { const l = $("#live"); l.hidden = !text; l.textContent = text; clearTimeout(liveTimer); }
 function setListening(on) {
-  $("#talk").classList.toggle("listening", on); $("#talkLabel").textContent = on ? "聞いています…（押すと終わる）" : "押して話す";
-  if (on && !isWide() && $("#live").hidden) showLive("聞いています…（もう一度押すと終わる）");
+  $("#talk").classList.toggle("listening", on);
+  $("#talkLabel").textContent = !on ? "押して話す" : noteMode ? "考えごとを聞いています…（押すと保存）" : "聞いています…（押すと終わる）";
+  $("#noteBtn").classList.toggle("on", on && noteMode);
 }
-function toggleListening() {
-  if (rec) { rec.stop(); return; }
-  if (!SR) { toast("この画面では音声認識が使えないので、キーボードのマイクで話してください"); openQuick(); return; }
+// note = true: 考えごとモード。合言葉なしで、止めるまで話した全部を1件のメモにする
+function toggleListening(note = false, resume = false) {
+  if (rec) { noteStop = true; rec.stop(); return; }
+  if (!resume) { noteMode = note; noteStop = false; noteText = ""; }
+  if (!SR) { toast("この画面では音声認識が使えないので、キーボードのマイクで話してください"); openQuick(noteMode ? "メモ、" : ""); return; }
   try {
-    rec = new SR(); rec.lang = "ja-JP"; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
-  } catch (e) { rec = null; openQuick(); return; }
+    rec = new SR(); rec.lang = "ja-JP"; rec.interimResults = true; rec.continuous = noteMode; rec.maxAlternatives = 1;
+  } catch (e) { rec = null; openQuick(noteMode ? "メモ、" : ""); return; }
   finalText = "";
   rec.onresult = ev => {
     let interim = "";
     for (let i = ev.resultIndex; i < ev.results.length; i++) { const r = ev.results[i]; if (r.isFinal) finalText += r[0].transcript; else interim += r[0].transcript; }
-    showLive(finalText + interim);
+    const all = (noteMode ? noteText : "") + finalText + interim;
+    showLive(noteMode && all.length > 70 ? "…" + all.slice(-70) : all);
   };
   rec.onerror = ev => {
-    if (ev.error === "not-allowed" || ev.error === "service-not-allowed") { toast("マイクが使えないので、文字で入力に切り替えます"); openQuick(); }
-    else if (ev.error === "no-speech") toast("聞き取れませんでした。もう一度どうぞ");
+    if (ev.error === "not-allowed" || ev.error === "service-not-allowed") { noteStop = true; toast("マイクが使えないので、文字で入力に切り替えます"); openQuick(noteMode ? "メモ、" + noteText : ""); }
+    else if (ev.error === "no-speech") { if (!noteMode) toast("聞き取れませんでした。もう一度どうぞ"); }
     else if (ev.error !== "aborted") toast("音声認識のエラー: " + ev.error);
   };
   rec.onend = async () => {
-    rec = null; setListening(false);
+    rec = null;
+    if (noteMode) {
+      if (finalText.trim()) noteText += (noteText && !/[。、！？!?\s]$/.test(noteText) ? "。" : "") + finalText.trim();
+      // 間があいて認識が切れても、止めるボタンを押すまでは聞き続ける
+      if (!noteStop) { try { return toggleListening(true, true); } catch (e) { /* 下で保存 */ } }
+      setListening(false);
+      const t = noteText.trim(); noteText = ""; noteMode = false;
+      if (t) { showLive(t.length > 70 ? "…" + t.slice(-70) : t); await handleSpeech(t, { note: true }); }
+      liveTimer = setTimeout(() => showLive(""), 2500);
+      return;
+    }
+    setListening(false);
     const text = finalText.trim();
     if (text) { showLive(text); await handleSpeech(text); }
     liveTimer = setTimeout(() => showLive(""), 2500);
   };
-  try { rec.start(); setListening(true); showLive(""); }
+  try { rec.start(); setListening(true); if (!resume) showLive(noteMode ? "考えごとをどうぞ。整えなくて大丈夫です" : ""); }
   catch (e) { rec = null; openQuick(); }
 }
 $("#fixer").addEventListener("click", e => { if (e.target === $("#fixer")) $("#fixer").close(); });
@@ -1057,7 +1087,7 @@ function renderStrip() {
   el.hidden = !fresh;
   if (!fresh) return;
   const where = x.kind === "task" ? "線表に入れました" : x.kind === "entry" ? `記録しました（${x.what}）` : x.kind === "inbox" ? "受け箱に入れました" : x.kind === "timer" ? "計測を始めました" : x.kind === "journal" ? (x.note ? "メモに残しました" : "日記に残しました") : x.kind === "move" ? `日程を変えました（${x.what}）` : x.what;
-  el.innerHTML = `<span>「${esc(x.text.slice(0, 24))}」${esc(where)}</span>${["move", "journal"].includes(x.kind) ? "" : `<button data-fixsaid="${esc(x.id)}">直す</button>`}<button data-sundo="${esc(x.id)}">取り消す</button>`;
+  el.innerHTML = `<span>「${esc(x.text.slice(0, 24))}」${esc(where)}</span>${x.kind === "move" ? "" : `<button data-fixsaid="${esc(x.id)}">直す</button>`}<button data-sundo="${esc(x.id)}">取り消す</button>`;
 }
 // プロジェクト行の日付をタップ → その日からの新しいタスク
 function openNewAt(pid, e) {

@@ -67,6 +67,8 @@ test("interpret", () => {
   assert.equal(I("来週どこかで散髪").kind, "inbox");
   assert.equal(I("予防接種の予約").kind, "task");
   assert.equal(I("牛乳").kind, "inbox");
+  assert.equal(I("世界に向けて発信する必要あるかって思うんだよね、AIにだらだら話すのだっていいわけで").kind, "journal");
+  assert.equal(I("B社に見積もり返すの、金曜まで").kind, "task");
 });
 
 test("move a task", () => {
@@ -79,6 +81,8 @@ test("journal", () => {
   assert.deepEqual(I("日記、今日は公園でよく笑った"), { kind: "journal", type: "diary", text: "今日は公園でよく笑った", date: T });
   assert.deepEqual(I("メモ、コミュニティは運営より場の温度が大事かも"), { kind: "journal", type: "note", text: "コミュニティは運営より場の温度が大事かも", date: T });
   assert.equal(I("考え 昨日の件は急がなくていい").date, T);
+  assert.equal(I("発信しなくても自分の考えは貯めておくほうがいいと最近よく思うんだよね").kind, "journal");
+  assert.equal(I("牛乳").kind, "inbox");
   assert.equal(I("日記 昨日は疲れた").date, "2026-12-06");
 });
 
