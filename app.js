@@ -239,6 +239,7 @@ function renderToday() {
   $("#openTasks").innerHTML = groups.length ? groups.map(([label, l]) => `<p class="gl">${label}</p><ul class="tasks compact">${l.map(x => taskLi(x)).join("")}</ul>`).join("")
     : `<p class="muted small">やることはありません。「〇〇する、金曜まで」と話すと入ります。</p>`;
   renderSaid();
+  renderJournal();
 }
 function entryLi(e) {
   const t = e.start ? `${e.start}${e.end ? "–" + e.end : ""}` : "";
@@ -458,6 +459,8 @@ document.addEventListener("click", async e => {
     const it = D().inbox.find(x => x.id === d.inboxEntry);
     go("time"); const f = $("#entryForm"); f.memo.value = it.text; f.dataset.frominbox = it.id; f.hours.focus(); return;
   }
+  if (b.closest("#journalSeg")) { ui.jType = d.j || ""; return renderJournal(); }
+  if (d.deljournal) { if (!confirm("この日記を削除しますか？")) return; return commit({ type: "journal.delete", id: d.deljournal }, "日記を削除"); }
   if (d.delinbox) { const it = D().inbox.find(x => x.id === d.delinbox); return commit({ type: "inbox.delete", id: d.delinbox }, `受け箱から削除: ${it.text.slice(0, 30)}`); }
   if (d.deltask) {
     const t = D().tasks.find(x => x.id === d.deltask);
@@ -632,7 +635,9 @@ document.addEventListener("submit", async e => {
 function openQuick() { const dlg = $("#quick"); $("#quickText").value = LS.get("draft.quick") || ""; dlg.showModal(); setTimeout(() => $("#quickText").focus(), 50); }
 $("#quick").addEventListener("close", async () => {
   if ($("#quick").returnValue !== "ok") return;
-  const lines = $("#quickText").value.split(/\n+/).map(x => x.trim()).filter(Boolean);
+  const whole = $("#quickText").value.trim();
+  // 日記・メモは改行ごとに分けず、まるごと1件として残す
+  const lines = V.JOURNAL_RE.test(whole) ? [whole] : whole.split(/\n+/).map(x => x.trim()).filter(Boolean);
   LS.del("draft.quick"); $("#quickText").value = "";
   for (const line of lines) await handleSpeech(line);
 });
@@ -660,14 +665,26 @@ document.addEventListener("focusout", () => setTimeout(() => { if (ui.dirty && !
 const said = { list: (() => { try { return JSON.parse(LS.get("said") || "[]"); } catch (e) { return []; } })() };
 const saveSaid = () => LS.set("said", JSON.stringify(said.list.slice(0, 30)));
 const WDC = d => "月火水木金土日"[K.weekday(d)];
-const KIND_LABEL = { move: "日程", task: "タスク", entry: "記録", inbox: "受け箱", timer: "計測", none: "—" };
+const KIND_LABEL = { journal: "日記", move: "日程", task: "タスク", entry: "記録", inbox: "受け箱", timer: "計測", none: "—" };
 
+function renderJournal() {
+  const q = ($("#journalQ").value || "").trim().toLowerCase(), f = ui.jType || "";
+  $$("#journalSeg button").forEach(b => b.classList.toggle("on", (b.dataset.j || "") === f));
+  const all = D().journal || [];
+  const list = all.filter(x => (!f || (x.type || "diary") === f) && (!q || x.text.toLowerCase().includes(q)))
+    .sort((a, b) => (b.date + (b.time || "")).localeCompare(a.date + (a.time || ""))).slice(0, 200);
+  let last = "";
+  $("#journalList").innerHTML = list.length ? list.map(x => {
+    const head = x.date !== last ? `<li class="jd">${x.date === today() ? "今日" : `${Number(x.date.slice(0, 4)) !== new Date().getFullYear() ? x.date.slice(0, 4) + "/" : ""}${shortDate(x.date)}（${WDC(x.date)}）`}</li>` : ""; last = x.date;
+    return `${head}<li><span class="jt">${x.type === "note" ? "メモ" : "日記"}<br>${esc(x.time || "")}</span><p>${esc(x.text)}</p><button class="lnk" data-deljournal="${esc(x.id)}" aria-label="削除">✕</button></li>`;
+  }).join("") : `<li class="empty">${all.length ? "見つかりません。" : "「日記、今日は…」「メモ、…」「考え、…」と話し始めると、整えずにそのままここに貯まります。"}</li>`;
+}
 function renderSaid() {
   const td = today();
   const items = said.list.filter(x => x.at.slice(0, 10) >= K.addDays(td, -1)).slice(0, 6);
   $("#saidList").innerHTML = items.length ? items.map(x => `<li class="${x.gone ? "gone" : ""}"><p class="q">「${esc(x.text)}」</p>
     <div class="r"><span class="what"><span class="kind">${KIND_LABEL[x.kind] || ""}</span>${esc(x.what || "")}${x.gone ? "（取り消し）" : ""}</span>
-    ${x.gone || x.kind === "none" || x.kind === "move" ? "" : `<button class="fix" data-fixsaid="${esc(x.id)}">直す</button>`}</div></li>`).join("")
+    ${x.gone || ["none", "move", "journal"].includes(x.kind) ? "" : `<button class="fix" data-fixsaid="${esc(x.id)}">直す</button>`}</div></li>`).join("")
     : `<li class="empty">話した内容がここに並びます。違っていたら「直す」か、続けて「それB社じゃなくてC社」と話せば直せます。</li>`;
 }
 
@@ -711,6 +728,12 @@ async function perform(item, r) {
     }
     r = { ...r, kind: "inbox", note: `${h(r.hours)}h・どのプロジェクトか分からないので受け箱へ` };
   }
+  if (r.kind === "journal") {
+    const id = K.newId(ids(D().journal || []));
+    await commit({ type: "journal.add", item: { id, date: r.date || today(), time: nowTime(), type: r.type || "diary", text: r.text } }, `${r.type === "note" ? "メモ" : "日記"}: ${r.date || today()}（声）`);
+    Object.assign(item, { kind: "journal", note: r.type === "note", ref: { type: "journal", id }, what: r.text.slice(0, 30) });
+    return;
+  }
   if (r.kind === "task.move") {
     const t = D().tasks.find(x => x.id === r.id);
     const patch = { due: r.due };
@@ -738,6 +761,7 @@ async function undoRef(item) {
   if (ref.type === "entry" && D().entries.some(e => e.id === ref.id)) await commit({ type: "entry.delete", id: ref.id, date: ref.date }, "声の記録を取り消し");
   if (ref.type === "task" && D().tasks.some(t => t.id === ref.id)) await commit({ type: "task.delete", id: ref.id }, "声のタスクを取り消し");
   if (ref.type === "move" && D().tasks.some(t => t.id === ref.id)) await commit({ type: "task.update", id: ref.id, patch: ref.prev }, "日程変更を取り消し");
+  if (ref.type === "journal" && (D().journal || []).some(t => t.id === ref.id)) await commit({ type: "journal.delete", id: ref.id }, "日記を取り消し");
   if (ref.type === "inbox" && D().inbox.some(t => t.id === ref.id)) await commit({ type: "inbox.delete", id: ref.id }, "声の受け箱を取り消し");
   if (ref.type === "timer" && D().timer && D().timer.start === ref.start) await commit({ type: "timer.set", timer: null }, "タイマーを取り消し");
 }
@@ -1032,8 +1056,8 @@ function renderStrip() {
   const fresh = x && !x.gone && x.kind !== "none" && Date.now() - (x.ts || 0) < 60000 && !(ui.tab === "plan" && ui.gSel && x.ref?.id !== ui.gSel);
   el.hidden = !fresh;
   if (!fresh) return;
-  const where = x.kind === "task" ? "線表に入れました" : x.kind === "entry" ? `記録しました（${x.what}）` : x.kind === "inbox" ? "受け箱に入れました" : x.kind === "timer" ? "計測を始めました" : x.what;
-  el.innerHTML = `<span>「${esc(x.text.slice(0, 24))}」${esc(where)}</span><button data-fixsaid="${esc(x.id)}">直す</button><button data-sundo="${esc(x.id)}">取り消す</button>`;
+  const where = x.kind === "task" ? "線表に入れました" : x.kind === "entry" ? `記録しました（${x.what}）` : x.kind === "inbox" ? "受け箱に入れました" : x.kind === "timer" ? "計測を始めました" : x.kind === "journal" ? (x.note ? "メモに残しました" : "日記に残しました") : x.kind === "move" ? `日程を変えました（${x.what}）` : x.what;
+  el.innerHTML = `<span>「${esc(x.text.slice(0, 24))}」${esc(where)}</span>${["move", "journal"].includes(x.kind) ? "" : `<button data-fixsaid="${esc(x.id)}">直す</button>`}<button data-sundo="${esc(x.id)}">取り消す</button>`;
 }
 // プロジェクト行の日付をタップ → その日からの新しいタスク
 function openNewAt(pid, e) {
@@ -1095,3 +1119,5 @@ $("#gantt").addEventListener("pointerup", async () => {
   await commit({ type: "task.update", id: t.id, patch }, `日程変更: ${t.title}`);
   toast(`${t.title}: ${patch.start ? shortDate(patch.start) + "〜" : ""}${patch.due ? shortDate(patch.due) : ""}`);
 });
+
+$("#journalQ").addEventListener("input", renderJournal);

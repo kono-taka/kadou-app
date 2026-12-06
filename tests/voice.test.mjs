@@ -75,6 +75,13 @@ test("move a task", () => {
   assert.equal(interpret("見積もりを来週水曜に", data, { today: T }).kind !== "task.move", true);
 });
 
+test("journal", () => {
+  assert.deepEqual(I("日記、今日は公園でよく笑った"), { kind: "journal", type: "diary", text: "今日は公園でよく笑った", date: T });
+  assert.deepEqual(I("メモ、コミュニティは運営より場の温度が大事かも"), { kind: "journal", type: "note", text: "コミュニティは運営より場の温度が大事かも", date: T });
+  assert.equal(I("考え 昨日の件は急がなくていい").date, T);
+  assert.equal(I("日記 昨日は疲れた").date, "2026-12-06");
+});
+
 test("fixes need a last item", () => {
   const last = { kind: "entry" };
   assert.deepEqual(interpret("それB社じゃなくてC社", data, { today: T, last }), { kind: "fix", patch: { project: "c", area: undefined } });

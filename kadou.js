@@ -169,6 +169,7 @@ export function opFile(op) {
     case "task.add": case "task.update": case "task.delete": return "tasks.json";
     case "project.add": case "project.update": return "projects.json";
     case "inbox.add": case "inbox.delete": return "inbox.json";
+    case "journal.add": case "journal.update": case "journal.delete": return "journal.json";
     case "timer.set": return "timer.json";
     case "area.update": return "areas.json";
     default: throw new Error("不明な操作: " + op.type);
@@ -202,6 +203,9 @@ export function applyOp(op, text) {
     case "area.update": return json(upd(text ? JSON.parse(text) : DEFAULT_AREAS, op.id, op.patch));
     case "inbox.add": { const l = arr(); return l.some(x => x.id === op.item.id) ? text : json([...l, op.item]); }
     case "inbox.delete": return json(arr().filter(x => x.id !== op.id));
+    case "journal.add": { const l = arr(); return l.some(x => x.id === op.item.id) ? text : json([...l, op.item]); }
+    case "journal.update": return json(upd(arr(), op.id, op.patch));
+    case "journal.delete": return json(arr().filter(x => x.id !== op.id));
     case "timer.set": return json(op.timer);
     default: throw new Error("不明な操作: " + op.type);
   }
@@ -215,7 +219,8 @@ export function applyOpToData(data, op) {
     const mine = parseEntries(applyOp(op, serializeEntries(data.entries.filter(e => monthKey(e.date) === m))));
     return { ...data, entries: [...others, ...mine] };
   }
-  const key = { "tasks.json": "tasks", "projects.json": "projects", "inbox.json": "inbox", "timer.json": "timer", "areas.json": "areas" }[path];
+  const key = { "tasks.json": "tasks", "projects.json": "projects", "inbox.json": "inbox", "timer.json": "timer", "areas.json": "areas", "journal.json": "journal" }[path];
+  if (key === "journal") return { ...data, journal: JSON.parse(applyOp(op, json(data.journal || []))) };
   return { ...data, [key]: JSON.parse(applyOp(op, json(data[key]))) };
 }
 

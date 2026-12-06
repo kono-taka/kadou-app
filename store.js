@@ -64,7 +64,7 @@ async function explain(r) {
 const LSget = k => { try { return localStorage.getItem("kadou." + k); } catch (e) { return null; } };
 const LSset = (k, v) => { try { localStorage.setItem("kadou." + k, v); } catch (e) {} };
 
-const BASE_FILES = { settings: "settings.json", areas: "areas.json", projects: "projects.json", tasks: "tasks.json", inbox: "inbox.json", timer: "timer.json" };
+const BASE_FILES = { settings: "settings.json", areas: "areas.json", projects: "projects.json", tasks: "tasks.json", inbox: "inbox.json", timer: "timer.json", journal: "journal.json" };
 
 export class Sync {
   constructor(store, onChange) {
@@ -74,7 +74,7 @@ export class Sync {
     this.flushing = null;
     this.version = 0;
     const cached = JSON.parse(LSget("cache") || "null");
-    this.data = cached?.data || emptyData();
+    this.data = { ...emptyData(), ...(cached?.data || {}) };
     this.months = new Set(cached?.months || []);
     // 未送信の操作を控えに反映（控えが古くても見た目を合わせる）
     for (const op of this.queue) { try { this.data = K.applyOpToData(this.data, op); } catch (e) {} }
@@ -163,5 +163,5 @@ export class Sync {
 }
 
 export function emptyData() {
-  return { settings: { ...K.DEFAULT_SETTINGS }, areas: K.DEFAULT_AREAS, projects: [], tasks: [], inbox: [], timer: null, entries: [] };
+  return { settings: { ...K.DEFAULT_SETTINGS }, areas: K.DEFAULT_AREAS, projects: [], tasks: [], inbox: [], timer: null, journal: [], entries: [] };
 }

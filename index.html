@@ -57,6 +57,13 @@
       </div>
 
       <div class="block">
+        <p class="eyebrow">日記・メモ</p>
+        <ul class="journal" id="journalList"></ul>
+        <div class="jtools"><div class="seg" id="journalSeg"><button data-j="">すべて</button><button data-j="diary">日記</button><button data-j="note">メモ</button></div>
+          <input id="journalQ" type="search" placeholder="ことばで探す" autocomplete="off"></div>
+      </div>
+
+      <div class="block">
         <p class="eyebrow">さっき話したこと</p>
         <ul class="saidlist" id="saidList"></ul>
       </div>
@@ -227,7 +234,7 @@
 <dialog id="menu" class="sheet">
   <p class="eyebrow">ふりかえり・設定</p>
   <div class="menu">
-    <button data-tab="today">今日の記録<small>今日の時間・計測・今週の日別</small></button>
+    <button data-tab="today">今日の記録・日記・メモ<small>今日の時間・計測・今週の日別・日記と考えごとのストック</small></button>
     <button data-tab="tasks">タスクとプロジェクト<small>状態ごとの一覧・日付のないタスク・プロジェクトの追加</small></button>
     <button data-tab="time">時間<small>あとから申告・領域別の合計・契約との差・CSV</small></button>
     <button data-tab="settings">設定<small>接続・ショートカット・領域</small></button>
@@ -246,7 +253,7 @@
 <dialog id="quick">
   <form id="quickForm" method="dialog" class="stack">
     <p class="eyebrow">話すかわりに書く</p>
-    <textarea id="quickText" rows="3" placeholder="例: B社の資料 2時間 / いまからA社 / 見積もり返す 金曜まで"></textarea>
+    <textarea id="quickText" rows="3" placeholder="例: B社の資料 2時間 / いまからA社 / 見積もり返す 金曜まで / 日記、今日は… / メモ、…"></textarea>
     <p class="muted small">キーボードのマイクで話しても入れられます。</p>
     <div class="row"><button class="primary" value="ok">入れる</button><button value="cancel" formnovalidate>閉じる</button></div>
   </form>

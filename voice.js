@@ -142,6 +142,7 @@ const FIX_RE = /(?:それ|今の|いまの)?(?:は)?(.+?)(?:じゃなくて|じ�
 const TASK_HINTS = /(まで|までに|する|やる|しないと|しなきゃ|返す|送る|連絡|電話|予約|申し込|提出|払う|買う|確認|準備|作る|書く|調べ|手続き|頼む|お願い|メール)/;
 const DONE_HINTS = /(した|やった|終わった|済んだ|行った|対応した|書いた|作った)$/;
 
+export const JOURNAL_RE = /^(日記|にっき|ふりかえり|振り返り|メモ|めも|考え|かんがえ|思ったこと|おもったこと|アイデア|あいであ|つぶやき|ひとこと|一言)[、。,.:：\s]*(.+)$/s;
 // text: 話した文、data: 現在のデータ、ctx: { today, now, last }
 export function interpret(text, data, { today, now = "12:00", last = null } = {}) {
   const raw = String(text || "").trim();
@@ -173,6 +174,13 @@ export function interpret(text, data, { today, now = "12:00", last = null } = {}
     const open = (data.tasks || []).filter(t => t.status !== "done");
     const hit = key.length >= 2 && open.find(t => norm(t.title).includes(key)) || open.find(t => key.includes(norm(t.title)));
     if (due && hit) return { kind: "task.move", id: hit.id, due: due.date };
+  }
+
+  // 日記・考えごと: 「日記、今日は…」「メモ、…」「考え、…」ではじめる（そのまま残す）
+  const j = raw.match(JOURNAL_RE);
+  if (j && j[2].trim()) {
+    const note = !/^(日記|にっき|ふりかえり|振り返り)/.test(j[1]);
+    return { kind: "journal", type: note ? "note" : "diary", text: j[2].trim(), date: note ? today : findPastDate(j[2].slice(0, 6), today) };
   }
 
   const proj = findProject(raw, data);
