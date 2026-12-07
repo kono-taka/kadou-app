@@ -116,3 +116,23 @@ test("dates", () => {
   assert.deepEqual(K.monthsBetween("2026-11-20", "2027-01-03"), ["2026-11", "2026-12", "2027-01"]);
   assert.equal(K.periodLabel("day", "2026-12-07"), "12/7（月）");
 });
+
+test("nested projects roll up to the company", () => {
+  const d = base();
+  d.projects = [
+    { id: "co", name: "会社", area: "client", status: "active", contract: { type: "hours_per_week", amount: 8 } },
+    { id: "pa", name: "パートナー開拓", status: "active", parent: "co" },
+    { id: "ro", name: "ロココ", status: "active", parent: "pa" },
+    { id: "x", name: "別", area: "home", status: "active", parent: "x" },
+  ];
+  d.entries = [E("1", "2026-12-07", "co", 1), E("2", "2026-12-08", "ro", 2), E("3", "2026-12-08", "x", 1)];
+  const pm = K.projectById(d);
+  assert.equal(K.rootOf(pm, "ro"), "co");
+  assert.deepEqual(K.pathOf(pm, "ro"), ["co", "pa", "ro"]);
+  assert.equal(K.rootOf(pm, "x"), "x");
+  assert.deepEqual([...K.underOf(d, "pa")].sort(), ["pa", "ro"]);
+  assert.equal(K.contractReport(d, "week", "2026-12-07", "2026-12-08").rows[0].actual, 3);
+  const sum = K.areaSummary(d, "2026-12-07", "2026-12-13", "2026-12-08");
+  assert.equal(sum.areas.find(a => a.id === "client").hours, 3);
+  assert.equal(sum.projects.find(x => x.id === "ro").name, "会社 › パートナー開拓 › ロココ");
+});

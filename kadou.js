@@ -244,6 +244,24 @@ export function contractHours(contract, period, start, end, hpd) {
 const r2 = x => Math.round(x * 100) / 100;
 const inRange = (s, e) => x => s <= x.date && x.date <= e;
 export const projectById = data => Object.fromEntries((data.projects || []).map(p => [p.id, p]));
+// 入れ子: projects の parent（親プロジェクトの id）。契約と時間の集計はいちばん上（会社）にまとめる
+export function parentOf(pmap, id) { const p = pmap[id]; return p && p.parent && p.parent !== id && pmap[p.parent] ? p.parent : ""; }
+export function rootOf(pmap, id) {
+  let cur = id;
+  for (let i = 0; i < 20; i++) { const up = parentOf(pmap, cur); if (!up) break; cur = up; }
+  return cur;
+}
+export function pathOf(pmap, id) {
+  const out = []; let cur = id;
+  for (let i = 0; i < 20 && cur && pmap[cur]; i++) { out.unshift(cur); cur = parentOf(pmap, cur); }
+  return out;
+}
+// id 自身とその下すべて
+export function underOf(data, id) {
+  const pmap = projectById(data);
+  return new Set((data.projects || []).filter(p => pathOf(pmap, p.id).includes(id)).map(p => p.id));
+}
+export const areaOf = (pmap, id) => pmap[id]?.area || pmap[rootOf(pmap, id)]?.area;
 
 // 契約のある案件ごとの実績と契約（従来の稼働管理と同じ規則）
 export function contractReport(data, period, anchor, today) {
@@ -258,7 +276,8 @@ export function contractReport(data, period, anchor, today) {
   const rows = [];
   for (const p of data.projects || []) {
     if (!p.contract) continue;
-    const actual = es.filter(e => e.project === p.id).reduce((a, e) => a + e.hours, 0);
+    const under = underOf(data, p.id);
+    const actual = es.filter(e => under.has(e.project)).reduce((a, e) => a + e.hours, 0);
     const active = p.status !== "done";
     const planned = active ? contractHours(p.contract, period, start, end, hpd) : 0;
     if (!planned && !actual) continue;
@@ -285,7 +304,7 @@ export function areaSummary(data, start, end, today) {
   const byProject = {};
   let other = 0, whileH = 0;
   for (const e of es) {
-    const a = pmap[e.project]?.area;
+    const a = areaOf(pmap, e.project);
     if (a && a in byArea) byArea[a] += e.hours; else other += e.hours;
     byProject[e.project] = (byProject[e.project] || 0) + e.hours;
     if (e.while) whileH += e.hours;
@@ -298,7 +317,7 @@ export function areaSummary(data, start, end, today) {
     total: r2(total), while: r2(whileH), other: r2(other),
     unrecorded: r2(Math.max(0, awake - total)), awake,
     areas: areas.map(a => ({ ...a, hours: r2(byArea[a.id]) })),
-    projects: Object.entries(byProject).map(([id, h]) => ({ id, name: pmap[id]?.name || id, area: pmap[id]?.area, hours: r2(h) }))
+    projects: Object.entries(byProject).map(([id, h]) => ({ id, name: pathOf(pmap, id).map(x => pmap[x].name).join(" › ") || id, area: areaOf(pmap, id), hours: r2(h) }))
       .sort((a, b) => b.hours - a.hours),
   };
 }
@@ -350,8 +369,9 @@ export function timerToEntry(timer, endDate, endTime, id) {
 export function exportCSV(data, start, end, projectId) {
   const pmap = projectById(data);
   const tmap = Object.fromEntries((data.tasks || []).map(t => [t.id, t.title]));
-  const es = data.entries.filter(inRange(start, end)).filter(e => !projectId || e.project === projectId)
+  const under = projectId ? underOf(data, projectId) : null;
+  const es = data.entries.filter(inRange(start, end)).filter(e => !under || under.has(e.project))
     .sort((a, b) => cmp(a.date, b.date) || cmp(a.start, b.start));
   return toCSV(["日付", "開始", "終了", "時間", "プロジェクト", "タスク", "メモ"],
-    es.map(e => [e.date, e.start, e.end, fmtNum(e.hours), pmap[e.project]?.name || e.project, tmap[e.task] || "", e.memo]));
+    es.map(e => [e.date, e.start, e.end, fmtNum(e.hours), pathOf(pmap, e.project).map(x => pmap[x].name).join(" › ") || e.project, tmap[e.task] || "", e.memo]));
 }

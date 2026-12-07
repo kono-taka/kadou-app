@@ -318,3 +318,13 @@ input::-webkit-date-and-time-value { text-align: left; }
 .journal .jt { line-height: 1.3; }
 .dlinks button { padding: 0 8px; }
 .dlinks #noteBtn.on { color: var(--accent); font-weight: 700; }
+
+/* 入れ子の見出し */
+.prow .fold { border: none; background: none; color: var(--muted); font-size: 11px; padding: 0 6px 0 0; min-height: 28px; width: auto; align-self: center; }
+.prow.d1 { margin-top: 0; border-top: none; height: 28px; padding-top: 8px; padding-left: 12px; }
+.prow.d2 { margin-top: 0; border-top: none; height: 26px; padding-top: 7px; padding-left: 24px; }
+.prow.d3 { margin-top: 0; border-top: none; height: 26px; padding-top: 7px; padding-left: 36px; }
+.prow.d1 .pn, .prow.d2 .pn, .prow.d3 .pn { font-weight: 500; flex: 0 1 auto; }
+.prow.d0 .pn { flex: 0 1 auto; }
+.prow .pm { margin-left: auto; }
+.prow .pline { position: absolute; bottom: -1px; height: 2px; background: var(--text); opacity: .45; pointer-events: none; }

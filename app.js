@@ -52,12 +52,15 @@ function projectOptions(selected, { blank = false, includeDone = false } = {}) {
   const ps = D().projects.filter(p => includeDone || p.status !== "done" || p.id === selected);
   let html = blank ? `<option value="">（プロジェクトなし）</option>` : "";
   if (!ps.length && !blank) html += `<option value="">（先にプロジェクトを追加）</option>`;
+  const P = pmap();
+  const tree = list => { const out = []; const walk = (pid, depth) => { for (const p of list.filter(x => K.parentOf(P, x.id) === pid)) { out.push([p, depth]); walk(p.id, depth + 1); } }; walk("", 0);
+    for (const p of list) if (!out.some(([x]) => x === p)) out.push([p, K.pathOf(P, p.id).length - 1]); return out; };
   for (const a of D().areas) {
-    const inA = ps.filter(p => p.area === a.id);
+    const inA = ps.filter(p => K.areaOf(P, p.id) === a.id);
     if (!inA.length) continue;
-    html += `<optgroup label="${esc(a.name)}">` + inA.map(p => `<option value="${esc(p.id)}"${p.id === selected ? " selected" : ""}>${esc(p.name)}</option>`).join("") + `</optgroup>`;
+    html += `<optgroup label="${esc(a.name)}">` + tree(inA).map(([p, d]) => `<option value="${esc(p.id)}"${p.id === selected ? " selected" : ""}>${"　".repeat(d)}${d ? "└ " : ""}${esc(p.name)}</option>`).join("") + `</optgroup>`;
   }
-  const orphan = ps.filter(p => !amap()[p.area]);
+  const orphan = ps.filter(p => !amap()[K.areaOf(P, p.id)]);
   if (orphan.length) html += `<optgroup label="その他">` + orphan.map(p => `<option value="${esc(p.id)}"${p.id === selected ? " selected" : ""}>${esc(p.name)}</option>`).join("") + `</optgroup>`;
   return html;
 }
@@ -124,6 +127,7 @@ function render(force = false) {
   setOptions($("#taskForm [name=project]"), projectOptions("", { blank: true }));
   setOptions($("#entryForm [name=project]"), projectOptions(""));
   setOptions($("#projectForm [name=area]"), areaOptions("client"));
+  setOptions($("#projectForm [name=parent]"), parentOptions(""));
   if (ui.tab === "plan") renderPlan();
   if (ui.tab === "today") renderToday();
   if (ui.tab === "inbox") renderInbox();
@@ -307,10 +311,17 @@ function renderTasks() {
     : `<div class="card empty">${K.TASK_STATUS[ui.taskStatus]}のタスクはありません。</div>`;
   renderProjects();
 }
+// 親にできるプロジェクト（自分と自分の下は除く）
+function parentOptions(selected, self = "") {
+  const P = pmap(), banned = self ? K.underOf(D(), self) : new Set();
+  const out = []; const walk = (pid, depth) => { for (const p of D().projects.filter(x => K.parentOf(P, x.id) === pid && x.status !== "done" && !banned.has(x.id))) { out.push([p, depth]); walk(p.id, depth + 1); } }; walk("", 0);
+  return `<option value="">（なし・いちばん上）</option>` + out.map(([p, d]) => `<option value="${esc(p.id)}"${p.id === selected ? " selected" : ""}>${"　".repeat(d)}${d ? "└ " : ""}${esc(p.name)}</option>`).join("");
+}
 function projectEditForm(p) {
   const c = p.contract || {};
   return `<form class="grid edit" data-projectform="${esc(p.id)}">
     <label class="full">名前<input name="name" value="${esc(p.name)}" required></label>
+    <label class="full">親（この下に入れる）<select name="parent">${parentOptions(p.parent || "", p.id)}</select></label>
     <label>領域<select name="area">${areaOptions(p.area)}</select></label>
     <label>状態<select name="status"><option value="active"${p.status === "active" ? " selected" : ""}>進行中</option><option value="paused"${p.status === "paused" ? " selected" : ""}>保留</option><option value="done"${p.status === "done" ? " selected" : ""}>完了</option></select></label>
     <label>契約<select name="ctype"><option value="">契約なし</option>${Object.entries(K.CONTRACT_TYPES).map(([k, v]) => `<option value="${k}"${c.type === k ? " selected" : ""}>${v[2].replace("{n}", "N")}</option>`).join("")}</select></label>
@@ -323,10 +334,12 @@ function projectEditForm(p) {
 function renderProjects() {
   const ps = D().projects;
   $("#projectList").innerHTML = ps.length ? D().areas.map(a => {
-    const inA = ps.filter(p => p.area === a.id).sort((x, y) => (x.status === "done") - (y.status === "done"));
-    if (!inA.length) return "";
+    const P = pmap(), flat = ps.filter(p => K.areaOf(P, p.id) === a.id);
+    if (!flat.length) return "";
+    const inA = []; const walk = pid => { for (const p of flat.filter(x => K.parentOf(P, x.id) === pid).sort((x, y) => (x.status === "done") - (y.status === "done"))) { inA.push(p); walk(p.id); } }; walk("");
+    for (const p of flat) if (!inA.includes(p)) inA.push(p);
     return `<div style="margin-bottom:8px"><h3 class="small muted" style="margin:6px 0 0;display:flex;gap:6px;align-items:center"><span class="dot" style="--c:${a.color}"></span>${esc(a.name)}</h3>` +
-      inA.map(p => `<div class="prow${p.status === "done" ? " archived" : ""}"><span class="pname" data-editproject="${esc(p.id)}">${esc(p.name)}</span>
+      inA.map(p => `<div class="prow${p.status === "done" ? " archived" : ""}"><span class="pname" data-editproject="${esc(p.id)}" style="padding-left:${(K.pathOf(pmap(), p.id).length - 1) * 16}px">${K.parentOf(pmap(), p.id) ? "└ " : ""}${esc(p.name)}</span>
         ${p.contract ? `<span class="chip">${esc(K.contractLabel(p.contract))}</span>` : ""}${p.money ? `<span class="chip">${K.MONEY[p.money]}</span>` : ""}
         ${p.status !== "active" ? `<span class="chip">${p.status === "paused" ? "保留" : "完了"}</span>` : ""}
         <button class="link" data-editproject="${esc(p.id)}">編集</button></div>
@@ -609,13 +622,13 @@ document.addEventListener("submit", async e => {
         contract = { type: ctype, amount, ...(v.cstart ? { start: v.cstart } : {}), ...(v.cend ? { end: v.cend } : {}) };
       }
       if (f.id === "projectForm") {
-        const project = { id: K.slugFor(name, ids(D().projects)), name, area: v.area, status: v.status, contract, money: v.money || "", created: today() };
+        const project = { id: K.slugFor(name, ids(D().projects)), name, area: v.parent ? K.areaOf(pmap(), v.parent) || v.area : v.area, status: v.status, contract, money: v.money || "", parent: v.parent || "", created: today() };
         await commit({ type: "project.add", project }, `プロジェクト追加: ${name}`);
         f.reset(); $(".contractFields").hidden = true; $(".moneyField").hidden = true; $("#addProject").open = false;
         toast("追加しました");
       } else {
         ui.editProject = null;
-        await commit({ type: "project.update", id: f.dataset.projectform, patch: { name, area: v.area, status: v.status, contract, money: v.money || "" } }, `プロジェクト更新: ${name}`);
+        await commit({ type: "project.update", id: f.dataset.projectform, patch: { name, area: v.area, status: v.status, contract, money: v.money || "", parent: v.parent || "" } }, `プロジェクト更新: ${name}`);
         toast("保存しました");
       }
       return;
@@ -993,7 +1006,8 @@ async function markDoing(id) {
 }
 function weekHours(pid) {
   const [s, e] = K.periodRange("week", today());
-  return D().entries.filter(x => x.project === pid && x.date >= s && x.date <= e).reduce((a, x) => a + Number(x.hours || 0), 0);
+  const under = K.underOf(D(), pid);
+  return D().entries.filter(x => under.has(x.project) && x.date >= s && x.date <= e).reduce((a, x) => a + Number(x.hours || 0), 0);
 }
 function renderPlan() {
   const td = today(), [start, end, n] = planRange();
@@ -1037,15 +1051,30 @@ function renderPlan() {
   const groups = new Map();
   for (const t of tasks) { const k = t.project && P[t.project] ? t.project : ""; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(t); }
   for (const p of D().projects) if (p.status === "active" && !groups.has(p.id) && (p.contract || p.id !== p.area)) groups.set(p.id, []);
-  const aidx = id => D().areas.findIndex(a => a.id === P[id]?.area);
-  const order = [...groups.keys()].sort((a, b) => (a === "") - (b === "") || aidx(a) - aidx(b) || pname(a).localeCompare(pname(b), "ja"));
-  const body = order.map(pid => {
+  // 入れ子: 下にタスクのある案件は、上の会社・案件の見出しも出す
+  for (const k of [...groups.keys()]) for (const up of K.pathOf(P, k)) if (!groups.has(up)) groups.set(up, []);
+  const aidx = id => D().areas.findIndex(a => a.id === K.areaOf(P, id));
+  const bySort = (a, b) => (a === "") - (b === "") || aidx(a) - aidx(b) || pname(a).localeCompare(pname(b), "ja");
+  const fold = foldSet();
+  const spanOf = pid => {   // その見出しの下すべての最初〜最後
+    const under = pid ? K.underOf(D(), pid) : new Set([""]);
+    const sp = tasks.filter(t => under.has(t.project && P[t.project] ? t.project : "")).map(K.taskSpan);
+    if (!sp.length) return "";
+    const a = Math.max(0, dayIndex(start, sp.reduce((m, s) => s.start < m ? s.start : m, sp[0].start)));
+    const b = Math.min(n - 1, dayIndex(start, sp.reduce((m, s) => s.end > m ? s.end : m, sp[0].end)));
+    return b >= a ? `<span class="pline" style="left:${pct(a)};width:${pct(b - a + 1)}"></span>` : "";
+  };
+  const group = (pid, depth) => {
     const list = groups.get(pid).sort((x, y) => K.taskSpan(x).start.localeCompare(K.taskSpan(y).start) || K.taskSpan(x).end.localeCompare(K.taskSpan(y).end));
-    const p = P[pid];
-    const meta = p?.contract ? `今週 ${f1(weekHours(pid))} / ${f1(weekContract(p))}h` : "";
-    return `<div class="prow" data-gnew="${esc(pid)}" title="日付をタップでその日からのタスクを追加"><span class="pn">${esc(pid ? pname(pid) : "プロジェクトなし")}</span><span class="pm">${meta}</span></div>`
-      + list.map(row).join("");
-  }).join("");
+    const kids = [...groups.keys()].filter(k => k && K.parentOf(P, k) === pid).sort(bySort);
+    const p = P[pid], key = pid || "_none", folded = fold.has(key);
+    const count = pid ? tasks.filter(t => t.status !== "done" && K.underOf(D(), pid).has(t.project)).length : list.filter(t => t.status !== "done").length;
+    const meta = p?.contract ? `今週 ${f1(weekHours(pid))} / ${f1(weekContract(p))}h` : folded && count ? `${count}件` : "";
+    return `<div class="prow d${Math.min(depth, 3)}${folded ? " folded" : ""}" data-gnew="${esc(pid)}" title="日付をタップでその日からのタスクを追加">
+      <button class="fold" data-gfold="${esc(key)}" aria-label="${folded ? "ひらく" : "たたむ"}">${folded ? "▸" : "▾"}</button><span class="pn">${esc(pid ? pname(pid) : "プロジェクトなし")}</span><span class="pm">${meta}</span>${folded ? spanOf(pid) : ""}</div>`
+      + (folded ? "" : list.map(row).join("") + kids.map(k => group(k, depth + 1)).join(""));
+  };
+  const body = [...groups.keys()].filter(k => !k || !K.parentOf(P, k)).sort(bySort).map(k => group(k, 0)).join("");
   $("#gantt").innerHTML = `<div class="gbg">${bg}</div><div class="ghead">${head}</div>`
     + (body || `<p class="gempty">まだ何もありません。下のボタンを押して「〇〇する、金曜まで」と話すと、ここに帯で並びます。</p>`);
   // タスク名が右端からはみ出すときは左へ寄せる
