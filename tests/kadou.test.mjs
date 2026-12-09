@@ -136,3 +136,21 @@ test("nested projects roll up to the company", () => {
   assert.equal(sum.areas.find(a => a.id === "client").hours, 3);
   assert.equal(sum.projects.find(x => x.id === "ro").name, "会社 › パートナー開拓 › ロココ");
 });
+
+test("contract: base (6h/day) and ceiling (8h/day)", () => {
+  const d = base();
+  d.settings = { hours_per_day: 6, hours_per_day_max: 8 };
+  d.projects = [
+    { id: "p", name: "週2日", area: "client", status: "active", contract: { type: "days_per_week", amount: 2 } },
+    { id: "h", name: "週4時間", area: "client", status: "active", contract: { type: "hours_per_week", amount: 4 } },
+  ];
+  const rep = hrs => { d.entries = [E("1", "2026-12-07", "p", hrs), E("2", "2026-12-07", "h", 5)]; return K.contractReport(d, "week", "2026-12-07", "2026-12-09").rows; };
+  let [p, hh] = rep(11);
+  assert.deepEqual([p.planned, p.ceiling, p.level], [12, 16, "under"]);
+  assert.deepEqual([hh.planned, hh.ceiling, hh.level], [4, 4, "over"]);
+  d.entries = [E("2", "2026-12-07", "h", 4)];
+  assert.equal(K.contractReport(d, "week", "2026-12-07", "2026-12-09").rows[0].level, "under");
+  assert.equal(rep(12)[0].level, "base");
+  assert.equal(rep(16)[0].level, "base");
+  assert.equal(rep(16.5)[0].level, "over");
+});

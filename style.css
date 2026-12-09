@@ -328,3 +328,16 @@ input::-webkit-date-and-time-value { text-align: left; }
 .prow.d0 .pn { flex: 0 1 auto; }
 .prow .pm { margin-left: auto; }
 .prow .pline { position: absolute; bottom: -1px; height: 2px; background: var(--text); opacity: .45; pointer-events: none; }
+
+/* 契約との比べ: 基準と天井の2本の目盛り */
+.cbar { position: relative; height: 6px; background: var(--soft); border-radius: 3px; margin: 6px 0 4px; }
+.cbar > div { height: 100%; border-radius: 3px; background: var(--text); }
+.cbar > div.over { background: var(--late); }
+.cbar > i { position: absolute; top: -4px; bottom: -4px; width: 1px; background: var(--muted); }
+.cbar > i.max { width: 2px; margin-left: -1px; background: var(--text); }
+.lv { font-style: normal; font-weight: 700; }
+em.lv { font-size: 11px; margin-left: 6px; font-weight: 500; }
+.lv.over { color: var(--late); }
+.contract .cl b { color: var(--text); }
+.prow .pm b { color: var(--text); font-weight: 700; }
+.prow .pm b.over { color: var(--late); }

@@ -267,6 +267,7 @@ export const areaOf = (pmap, id) => pmap[id]?.area || pmap[rootOf(pmap, id)]?.ar
 export function contractReport(data, period, anchor, today) {
   const [start, end] = periodRange(period, anchor);
   const hpd = Number(data.settings?.hours_per_day ?? 8);
+  const hpdMax = Math.max(hpd, Number(data.settings?.hours_per_day_max ?? hpd));
   let pace = null;
   if (start <= today && today <= end) {
     const total = weekdays(start, end);
@@ -281,15 +282,18 @@ export function contractReport(data, period, anchor, today) {
     const active = p.status !== "done";
     const planned = active ? contractHours(p.contract, period, start, end, hpd) : 0;
     if (!planned && !actual) continue;
+    // 基準（1人日 = hours_per_day）と天井（1人日 = hours_per_day_max）。時間で決めた契約は同じ値
+    const ceiling = active ? Math.max(planned, contractHours(p.contract, period, start, end, hpdMax)) : 0;
     rows.push({
       project: p.id, name: p.name, contract: contractLabel(p.contract), active,
+      ceiling: r2(ceiling), level: !planned ? "under" : actual > ceiling + 1e-9 ? "over" : ceiling > planned && actual >= planned - 1e-9 ? "base" : "under",
       planned: r2(planned), actual: r2(actual), diff: r2(actual - planned),
       ratio: planned ? Math.round(actual / planned * 1000) / 1000 : null,
       pace_planned: pace != null ? r2(planned * pace) : null, actual_days: r2(actual / hpd),
     });
   }
   return {
-    period, start, end, label: periodLabel(period, start), hours_per_day: hpd, rows,
+    period, start, end, label: periodLabel(period, start), hours_per_day: hpd, hours_per_day_max: hpdMax, rows,
     pace: pace != null ? Math.round(pace * 1000) / 1000 : null,
     total_planned: r2(rows.reduce((a, r) => a + r.planned, 0)), total_actual: r2(rows.reduce((a, r) => a + r.actual, 0)),
   };

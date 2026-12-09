@@ -216,10 +216,8 @@ function renderToday() {
   // 契約の進み具合（今週）
   const R = K.contractReport(D(), "week", td, td);
   $("#contractLine").innerHTML = R.rows.length ? R.rows.map(r => {
-    const ratio = r.planned ? r.actual / r.planned : 0;
-    return `<div class="contract"><div class="cl"><span>${esc(r.name)} 今週</span><span>${h(r.actual)} / ${h(r.planned)}h</span></div>
-      <div class="track"><div class="${ratio > 1.1 ? "over" : ""}" style="width:${Math.min(1, ratio) * 100}%"></div>${R.pace != null && r.planned ? `<span class="pace" style="left:${R.pace * 100}%"></span>` : ""}</div></div>`;
-  }).join("") + (R.pace != null ? `<p class="muted" style="font-size:11px;margin:8px 0 0">縦線は今日時点の目安（平日で按分）</p>` : "") : "";
+    return `<div class="contract"><div class="cl"><span>${esc(r.name)} 今週</span><span>${cLabel(r)}</span></div>${cBar(r)}</div>`;
+  }).join("") + `<p class="muted" style="font-size:11px;margin:8px 0 0">目盛りは基準（1人日 ${K.fmtNum(R.hours_per_day)}h）と天井（${K.fmtNum(R.hours_per_day_max)}h）</p>` : "";
 
   // 今週の日ごとの合計（棒）
   const [ws] = K.periodRange("week", td);
@@ -253,6 +251,17 @@ function entryLi(e) {
     <span class="etime">${t}</span><span class="ehours">${h(e.hours)}h</span></li>
     ${ui.editEntry === e.id ? `<li class="editli">${entryEditForm(e)}</li>` : ""}`;
 }
+// 契約との比べ: 棒の全長は天井（こえたら実績まで）。目盛りは基準と天井
+const LEVEL = { under: "", base: "基準以上", over: "超過" };
+function cLabel(r) {
+  const two = r.ceiling > r.planned;
+  return `<b>${h(r.actual)}</b> / ${h(r.planned)}${two ? `〜${h(r.ceiling)}` : ""}h${LEVEL[r.level] ? ` <em class="lv ${r.level}">${LEVEL[r.level]}</em>` : ""}`;
+}
+function cBar(r) {
+  const full = Math.max(r.ceiling, r.actual, 0.01), two = r.ceiling > r.planned;
+  return `<div class="cbar"><div class="${r.level}" style="width:${Math.min(100, r.actual / full * 100)}%"></div>
+    ${r.planned ? `<i style="left:${r.planned / full * 100}%"></i>` : ""}${two ? `<i class="max" style="left:${r.ceiling / full * 100}%"></i>` : ""}</div>`;
+}
 const contractRow = R => r => {
   const pct = r.ratio == null ? "-" : Math.round(r.ratio * 100) + "%";
   const scale = Math.max(1, r.ratio || 0);
@@ -260,10 +269,8 @@ const contractRow = R => r => {
   const showPace = r.pace_planned != null && r.planned;
   return `<div class="crow${r.active ? "" : " archived"}">
     <div class="head"><div><span class="name">${esc(r.name)}</span><span class="ctype">${esc(r.contract)}</span></div>
-    <div class="nums"><b>${h(r.actual)}h</b> / ${h(r.planned)}h <span class="pill ${cls(r.ratio)}">${pct}</span></div></div>
-    <div class="meter"><div class="${cls(r.ratio)}" style="width:${w}%"></div>
-      ${scale > 1 ? `<i class="mark" style="left:${100 / scale}%"></i>` : ""}
-      ${showPace ? `<i class="mark pace" style="left:${R.pace / scale * 100}%"></i>` : ""}</div>
+    <div class="nums">${cLabel(r)}</div></div>
+    ${cBar(r)}
     <div class="sub">${r.diff > 0 ? "+" : ""}${h(r.diff)}h・${h(r.actual_days)}日相当${showPace ? `・今日までの目安 ${h(r.pace_planned)}h` : ""}</div></div>`;
 };
 
@@ -380,7 +387,7 @@ function renderTime() {
   const R = K.contractReport(D(), ui.period, ui.anchor || today(), today());
   $("#contractCard").hidden = !R.rows.length;
   $("#contractRows").innerHTML = R.rows.map(contractRow(R)).join("") + (R.rows.length > 1 ? `<div class="sub" style="margin-top:8px"><b>合計 ${h(R.total_actual)}h / 契約 ${h(R.total_planned)}h</b></div>` : "");
-  $("#hpd").textContent = D().settings.hours_per_day;
+  $("#hpd").textContent = D().settings.hours_per_day; $("#hpdMax").textContent = K.fmtNum(R.hours_per_day_max);
   const es = D().entries.filter(e => start <= e.date && e.date <= end).sort((a, b) => b.date.localeCompare(a.date) || (a.start || "99").localeCompare(b.start || "99"));
   const days = [...new Set(es.map(e => e.date))];
   $("#entryList").innerHTML = days.length ? days.map(d => {
@@ -1069,7 +1076,7 @@ function renderPlan() {
     const kids = [...groups.keys()].filter(k => k && K.parentOf(P, k) === pid).sort(bySort);
     const p = P[pid], key = pid || "_none", folded = fold.has(key);
     const count = pid ? tasks.filter(t => t.status !== "done" && K.underOf(D(), pid).has(t.project)).length : list.filter(t => t.status !== "done").length;
-    const meta = p?.contract ? `今週 ${f1(weekHours(pid))} / ${f1(weekContract(p))}h` : folded && count ? `${count}件` : "";
+    const meta = p?.contract ? weekMeta(p) : folded && count ? `${count}件` : "";
     return `<div class="prow d${Math.min(depth, 3)}${folded ? " folded" : ""}" data-gnew="${esc(pid)}" title="日付をタップでその日からのタスクを追加">
       <button class="fold" data-gfold="${esc(key)}" aria-label="${folded ? "ひらく" : "たたむ"}">${folded ? "▸" : "▾"}</button><span class="pn">${esc(pid ? pname(pid) : "プロジェクトなし")}</span><span class="pm">${meta}</span>${folded ? spanOf(pid) : ""}</div>`
       + (folded ? "" : list.map(row).join("") + kids.map(k => group(k, depth + 1)).join(""));
@@ -1126,6 +1133,11 @@ function openNewAt(pid, e) {
   f.dataset.project = pid; f.dataset.date = date; f.title.value = "";
   $("#newTaskHead").textContent = `${pid ? pname(pid) : "プロジェクトなし"} · ${shortDate(date)} から`;
   $("#newTask").showModal(); setTimeout(() => f.title.focus(), 50);
+}
+function weekMeta(p) {
+  const r = K.contractReport(D(), "week", today(), today()).rows.find(x => x.project === p.id);
+  if (!r) return `今週 ${f1(weekHours(p.id))}h`;
+  return `今週 <b class="lv ${r.level}">${f1(r.actual)}</b> / ${f1(r.planned)}${r.ceiling > r.planned ? `〜${f1(r.ceiling)}` : ""}h`;
 }
 function weekContract(p) {
   const r = K.contractReport(D(), "week", today(), today()).rows.find(x => x.project === p.id);
