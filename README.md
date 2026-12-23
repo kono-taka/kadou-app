@@ -3,7 +3,7 @@
 仕事も家事も育児も自分の時間も、同じ仕組みで「やること」と「使った時間」を残すための、たか専用のアプリです。スマホと PC で同じデータを使います。
 
 - 公開 URL: https://kono-taka.github.io/kadou-app/ （ホーム画面に追加して使う）
-- このリポジトリには **画面のプログラムだけ** が入っています。データは非公開リポジトリ [`kadou-kanri`](https://github.com/kono-taka/kadou-kanri) の `data/` に、変更ごとに1コミットで保存されます。
+- このリポジトリには **画面のプログラムだけ** が入っています。データは非公開リポジトリ [`ghost`](https://github.com/kono-taka/ghost) の `data/` に、変更ごとに1コミットで保存されます。
 - サーバーはありません。ブラウザから GitHub API に直接読み書きします。
 
 ## 画面
@@ -30,7 +30,7 @@
 ## 初回設定（端末ごとに1回）
 
 1. アプリを開くと設定画面が出ます。「GitHub でトークンを作る」から fine-grained token を作成します。
-   - Repository access: **Only select repositories** → `kadou-kanri` だけ
+   - Repository access: **Only select repositories** → `ghost` だけ
    - Permissions: **Contents → Read and write**
    - Expiration: 1年程度（Custom で日付を選ぶ）
 2. 作成したトークン（`github_pat_…`）を貼り付けて「接続」。
@@ -47,12 +47,12 @@
 | ファイル | 役割 |
 | --- | --- |
 | `index.html` / `style.css` / `app.js` | 画面 |
-| `kadou.js` | データ形式・集計・変更操作（副作用なし。`kadou-kanri` の Python 版と同じ規則） |
+| `kadou.js` | データ形式・集計・変更操作（副作用なし。`ghost` の Python 版と同じ規則） |
 | `store.js` | GitHub との読み書き。変更は「操作」としてキューに入れ、最新のファイルに適用し直して保存するので、スマホと PC で同時に記録しても上書きされません。圏外の間はたまっていき、つながったら送ります |
 | `sw.js` | 圏外でも画面を開けるようにする |
 
 ## テスト
 
 ```sh
-node --test tests/kadou.test.mjs tests/voice.test.mjs
+node --test tests/kadou.test.mjs tests/voice.test.mjs tests/store.test.mjs
 ```

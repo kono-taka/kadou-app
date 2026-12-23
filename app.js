@@ -406,12 +406,12 @@ function renderSettings() {
   const cfg = loadCfg();
   const f = $("#setupForm");
   if (!f.owner.value) f.owner.value = cfg?.owner || defaultOwner();
-  if (!f.repo.value) f.repo.value = cfg?.repo || "kadou-kanri";
+  if (!f.repo.value) f.repo.value = cfg?.repo || "ghost";
   if (!f.branch.value) f.branch.value = cfg?.branch || "main";
   f.token.required = !cfg?.token;
   const owner = f.owner.value;
   $("#tokenLink").href = "https://github.com/settings/personal-access-tokens/new?" + new URLSearchParams({
-    name: "kadou-app", description: "暮らしと仕事アプリ用（kadou-kanri のデータ読み書き）", ...(owner ? { target_name: owner } : {}), expires_in: "365", contents: "write" });
+    name: "kadou-app", description: "暮らしと仕事アプリ用（ghost のデータ読み書き）", ...(owner ? { target_name: owner } : {}), expires_in: "365", contents: "write" });
   const base = location.origin + location.pathname;
   $("#shortcutUrl").textContent = base + "?add=";
   $("#nightUrl").textContent = base + "?tab=time";
@@ -433,10 +433,15 @@ function readSetupHash() {
   } catch (e) { toast("設定リンクが読み取れませんでした"); }
   history.replaceState(null, "", location.pathname + location.search);
 }
+function saveRepoName(repo) {
+  LS.set("config", JSON.stringify({ ...loadCfg(), repo }));
+  $("#setupForm").repo.value = repo;
+}
 function connect(cfg) {
   const store = new GitHubStore(cfg);
   S = new Sync(store, () => render());
   S.onDropped = list => toast("反映できなかった変更があります: " + list[0].error);
+  S.onRenamed = saveRepoName;
   return reload();
 }
 async function reload() {
@@ -982,6 +987,7 @@ async function main() {
     const store = new GitHubStore(cfg);
     S = new Sync(store, () => render());
     S.onDropped = list => toast("反映できなかった変更があります: " + list[0].error);
+  S.onRenamed = saveRepoName;
     await handleUrl();
     render(true);           // 控えで先に表示
     reload();

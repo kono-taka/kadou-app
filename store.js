@@ -14,6 +14,9 @@ async function call(url, opts) {
   catch (e) { throw new NetworkError("通信できませんでした（圏外かもしれません）"); }
 }
 
+// データ用リポジトリの改名（2026-12-23 kadou-kanri → ghost）。端末に古い名前が残っていても、新しい端末の設定が先でも動くように両方を試す
+const RENAMED = { "kadou-kanri": "ghost", "ghost": "kadou-kanri" };
+
 export class GitHubStore {
   constructor({ owner, repo, branch = "main", token, dir = "data" }) {
     Object.assign(this, { owner, repo, branch, token, dir });
@@ -29,6 +32,17 @@ export class GitHubStore {
     const j = await r.json();
     if (j.permissions && !j.permissions.push) throw new Error("このトークンでは書き込めません。Contents を「Read and write」にしてください。");
     return j;
+  }
+  // いまの正しい名前に合わせる。名前が変わったら true
+  async resolveName() {
+    const get = repo => call(`https://api.github.com/repos/${this.owner}/${repo}`, { headers: this.headers(), cache: "no-store" });
+    let r = await get(this.repo);
+    if (r.status === 404 && RENAMED[this.repo]) r = await get(RENAMED[this.repo]);
+    if (!r.ok) throw new Error(await explain(r));
+    const name = (await r.json()).name; // 転送された場合も、ここには新しい名前が入る
+    if (!name || name === this.repo) return false;
+    this.repo = name;
+    return true;
   }
   async read(path) {
     const q = `?ref=${encodeURIComponent(this.branch)}&t=${Date.now()}`;
@@ -83,7 +97,14 @@ export class Sync {
   saveCache() { LSset("cache", JSON.stringify({ data: this.data, months: [...this.months] })); }
   saveQueue() { LSset("queue", JSON.stringify(this.queue)); }
 
+  // 最初の読み書きの前に1回だけ、リポジトリの名前を確かめる
+  async ready() {
+    if (this.nameChecked) return;
+    if (await this.store.resolveName()) this.onRenamed?.(this.store.repo);
+    this.nameChecked = true;
+  }
   async load(months) {
+    await this.ready();
     const want = [...new Set([...this.months, ...months])];
     const keys = Object.keys(BASE_FILES);
     const res = await Promise.all([...keys.map(k => this.store.read(BASE_FILES[k])), ...want.map(m => this.store.read(K.entryPath(m)))]);
@@ -137,6 +158,7 @@ export class Sync {
     return this.flushing;
   }
   async _flush() {
+    if (this.queue.length) await this.ready();
     while (this.queue.length) {
       const path = K.opFile(this.queue[0]);
       const batch = this.queue.filter(op => K.opFile(op) === path);
